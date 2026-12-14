@@ -1,0 +1,465 @@
+openapi: 3.0.3
+info:
+  title: NeetoSign Templates APIs
+  version: 1.0.0
+servers:
+  - description: NeetoSign APIs
+    url: https://{your-subdomain}.neetosign.com/api/external/v1
+    variables:
+      your-subdomain:
+        default: spinkart
+        description: Replace **spinkart** with your [workspace's subdomain](/getting-started/workspace-subdomain).
+tags:
+  - name: Templates
+    description: APIs to list and read the templates in the workspace.
+paths:
+  /templates:
+    get:
+      summary: List templates
+      tags:
+        - Templates
+      description: |
+        List the templates in the workspace, most recently updated first. Templates whose file could not be processed are left out.
+
+        Use a template's `id` as `template_id` on [Create a document](/api-reference/documents/create), and its `roles` to decide which `role_index` each recipient gets.
+      parameters:
+        - $ref: '#/components/parameters/api_key_header'
+        - in: query
+          name: status
+          description: Only list templates with this status. Pass a single value.
+          required: false
+          schema:
+            type: string
+            enum:
+              - processing
+              - ready
+            example: ready
+        - in: query
+          name: search_term
+          description: Only list templates whose name contains this text. Case insensitive.
+          required: false
+          schema:
+            type: string
+            example: NDA
+        - in: query
+          name: sort_by
+          description: Field to sort by. Defaults to `updated_at`.
+          required: false
+          schema:
+            type: string
+            enum:
+              - name
+              - created_at
+              - updated_at
+            default: updated_at
+        - in: query
+          name: order_by
+          description: Sort direction. Defaults to `desc`.
+          required: false
+          schema:
+            type: string
+            enum:
+              - asc
+              - desc
+            default: desc
+        - $ref: '#/components/parameters/page_number_param'
+        - $ref: '#/components/parameters/page_size_param'
+      responses:
+        '200':
+          description: OK - Request succeeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/template_list_response'
+        '401':
+          $ref: '#/components/responses/unauthorized_response'
+        '422':
+          description: Unprocessable Entity - The status filter is invalid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/error'
+              example:
+                error: status must be a single value, either processing or ready.
+  /templates/{template_id}:
+    get:
+      summary: Get a template
+      tags:
+        - Templates
+      description: Get a template with its roles, fields, file and page images.
+      parameters:
+        - $ref: '#/components/parameters/api_key_header'
+        - in: path
+          name: template_id
+          description: ID of the template. You can get it from [List templates](/api-reference/templates/list).
+          required: true
+          schema:
+            type: string
+            format: uuid
+            example: 8d4a1f2e-3b6c-4e7a-9f10-2c5d8e7b6a41
+      responses:
+        '200':
+          description: OK - Request succeeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/template_detail'
+        '401':
+          $ref: '#/components/responses/unauthorized_response'
+        '404':
+          description: Not Found - The template does not exist
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/error'
+              example:
+                error: Template does not exist.
+components:
+  parameters:
+    api_key_header:
+      in: header
+      name: X-Api-Key
+      description: Use the X-Api-Key header to provide your workspace API key. Refer to [Authentication](/getting-started/authentication) for more information.
+      required: true
+      schema:
+        type: string
+    page_number_param:
+      in: query
+      name: page_number
+      description: Page of results to retrieve, starting from 1. Defaults to 1 when omitted.
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    page_size_param:
+      in: query
+      name: page_size
+      description: Number of results per page. Defaults to 30 when omitted. The maximum is 100.
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 30
+  schemas:
+    role:
+      type: object
+      properties:
+        index:
+          type: integer
+          description: |
+            Identifies the role. Pass it as `role_index` when you name a recipient for this role. The sender role always has index `0`.
+          example: 1
+        role:
+          type: string
+          description: Name of the role.
+          example: Client
+        color:
+          type: string
+          description: Color the role's fields are shown in.
+          example: amber
+        order:
+          type: integer
+          description: Position of the role among the roles.
+          example: 1
+        function:
+          type: string
+          enum:
+            - signer
+            - reviewer
+            - receiver
+          description: |
+            What a recipient in this role does. A `signer` fills in and signs fields, a `reviewer` approves the document, and a `receiver` gets a copy. A role without `function` is a signer. The sender role has no function.
+          example: signer
+        is_sender:
+          type: boolean
+          description: |
+            `true` for the sender role, whose fields are filled before the document is sent. No recipient can be assigned to it. Set the values of its fields with `prefill_overrides`.
+          example: false
+        default_email:
+          type: string
+          description: Default recipient email for this role.
+          example: legal@example.com
+        default_name:
+          type: string
+          description: Default recipient name for this role.
+          example: Legal team
+    field:
+      type: object
+      properties:
+        uuid:
+          type: string
+          description: Identifies the field. Use it as the key in `prefill_overrides` for a sender field.
+          example: 5b1c6a52-8f3e-4c1e-9d77-2f0a3c9e4b11
+        type:
+          type: string
+          enum:
+            - signature
+            - initials
+            - name
+            - email
+            - date
+            - date_signed
+            - text
+            - address
+            - number
+            - checkbox
+            - radio
+            - dropdown
+            - file_upload
+          example: signature
+        role_index:
+          type: integer
+          description: |
+            `index` of the role this field belongs to. Fields of the sender role (index `0`) can only be `text`, `address` or `date`.
+          example: 1
+        required:
+          type: boolean
+          description: Whether the recipient must fill in the field.
+          example: true
+        label:
+          type: string
+          description: Label shown for the field.
+          example: Client signature
+        value:
+          type: string
+          description: Default value of a sender field.
+          example: Acme Inc.
+        format:
+          type: string
+          enum:
+            - YYYY-MM-DD
+            - MM/DD/YYYY
+            - DD/MM/YYYY
+            - Month DD, YYYY
+          description: Date format, for `date` and `date_signed` fields.
+        options:
+          type: array
+          items:
+            type: string
+          description: Choices of a `dropdown` or `radio` field.
+        areas:
+          type: array
+          description: Where the field is placed. Coordinates and sizes are fractions of the page, from 0 to 1.
+          items:
+            type: object
+            properties:
+              x:
+                type: number
+                example: 0.12
+              'y':
+                type: number
+                example: 0.81
+              w:
+                type: number
+                example: 0.3
+              h:
+                type: number
+                example: 0.05
+              page:
+                type: integer
+                description: Page the area is on, starting from 0.
+                example: 1
+    template:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 8d4a1f2e-3b6c-4e7a-9f10-2c5d8e7b6a41
+        name:
+          type: string
+          example: Mutual NDA
+        status:
+          type: string
+          enum:
+            - processing
+            - ready
+            - failed
+          description: |
+            `processing` while NeetoSign prepares the template's pages, `ready` once documents can be created from it, and `failed` if its file could not be processed.
+          example: ready
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/role'
+          example:
+            - index: 0
+              role: Filled before sending
+              color: sender-neutral
+              order: 0
+              is_sender: true
+            - index: 1
+              role: Client
+              color: amber
+              order: 1
+              function: signer
+            - index: 2
+              role: Company
+              color: magenta
+              order: 2
+              function: signer
+        fields:
+          type: array
+          items:
+            $ref: '#/components/schemas/field'
+          example:
+            - uuid: 0e7f2c9a-1d4b-4a6e-8c3f-5b2a7d9e1f60
+              type: text
+              role_index: 0
+              label: Company name
+              value: Acme Inc.
+              required: true
+              areas:
+                - x: 0.12
+                  'y': 0.2
+                  w: 0.3
+                  h: 0.04
+                  page: 0
+            - uuid: 5b1c6a52-8f3e-4c1e-9d77-2f0a3c9e4b11
+              type: signature
+              role_index: 1
+              required: true
+              areas:
+                - x: 0.12
+                  'y': 0.81
+                  w: 0.3
+                  h: 0.05
+                  page: 1
+            - uuid: 9a3d7e15-6c2f-4b8a-a1e4-7f0c2d5b8e93
+              type: signature
+              role_index: 2
+              required: true
+              areas:
+                - x: 0.58
+                  'y': 0.81
+                  w: 0.3
+                  h: 0.05
+                  page: 1
+        author_id:
+          type: string
+          format: uuid
+          description: ID of the team member who created the template.
+          example: aaaabbbb-cccc-dddd-eeee-ffff00001111
+        organization_id:
+          type: string
+          format: uuid
+          example: 11112222-3333-4444-5555-666677778888
+        created_at:
+          type: string
+          format: date-time
+          example: '2026-11-02T10:15:30.000Z'
+        updated_at:
+          type: string
+          format: date-time
+          example: '2026-11-20T08:42:11.000Z'
+        failure_reason:
+          type: string
+          nullable: true
+          description: Why the template's file could not be processed. `null` unless `status` is `failed`.
+          example: null
+    pagination:
+      type: object
+      properties:
+        total_records:
+          type: integer
+          description: Total number of records.
+          example: 42
+        total_pages:
+          type: integer
+          description: Total number of pages available.
+          example: 2
+        current_page_number:
+          type: integer
+          description: Current page number.
+          example: 1
+        page_size:
+          type: integer
+          description: Number of records per page.
+          example: 30
+    template_list_response:
+      type: object
+      properties:
+        templates:
+          type: array
+          items:
+            $ref: '#/components/schemas/template'
+        pagination:
+          $ref: '#/components/schemas/pagination'
+    error:
+      type: object
+      properties:
+        error:
+          type: string
+          description: A human-readable error message.
+    source_file:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 6c7d8e9f-0a1b-4c2d-8e3f-4a5b6c7d8e9f
+        name:
+          type: string
+          example: mutual-nda.pdf
+        page_start:
+          type: integer
+          description: Page of the combined PDF this file starts on, starting from 0.
+          example: 0
+    template_detail:
+      allOf:
+        - $ref: '#/components/schemas/template'
+        - type: object
+          properties:
+            file:
+              type: object
+              nullable: true
+              description: The template's PDF.
+              properties:
+                signed_id:
+                  type: string
+                  description: Signed ID of the PDF.
+                  example: eyJfcmFpbHMiOnsiZGF0YSI6IjNmMmE5YzFlIiwicHVyIjoiYmxvYl9pZCJ9fQ==--4c1a7e
+                name:
+                  type: string
+                  example: mutual-nda.pdf
+                url:
+                  type: string
+                  description: Link to view the PDF.
+                  example: https://spinkart.neetosign.com/rails/active_storage/blobs/redirect/eyJfcmFpbHMi.../mutual-nda.pdf?disposition=inline
+            source_files:
+              type: array
+              description: The PDFs the template was built from, in the order they were combined.
+              items:
+                $ref: '#/components/schemas/source_file'
+            page_previews:
+              type: array
+              description: An image of each page.
+              items:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    example: 2f6e1b3a-7c9d-4e5f-8a1b-3c4d5e6f7a8b
+                  url:
+                    type: string
+                    example: https://spinkart.neetosign.com/rails/active_storage/blobs/redirect/eyJfcmFpbHMi.../page-1.png?disposition=inline
+                  attachment_uuid:
+                    type: string
+                    nullable: true
+                    example: null
+                  page:
+                    type: integer
+                    nullable: true
+                    description: Page number, starting from 0.
+                    example: 0
+  responses:
+    unauthorized_response:
+      description: Unauthorized - The API key is missing, invalid or expired
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/error'
+          example:
+            error: Could not authenticate, invalid API Key

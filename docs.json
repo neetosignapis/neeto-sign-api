@@ -37,18 +37,74 @@
   "navigation": {
     "pages": [
       {
-        "group": "Getting Started",
+        "group": "Getting started",
         "icon": "rocket",
         "pages": [
           "getting-started/introduction",
           "getting-started/workspace-subdomain",
           "getting-started/authentication",
           "getting-started/pagination",
+          "getting-started/idempotency",
           "getting-started/response-codes"
         ]
       },
       {
-        "group": "Team Members API",
+        "group": "Documents",
+        "icon": "file-signature",
+        "pages": [
+          "api-reference/documents/list",
+          "api-reference/documents/get",
+          "api-reference/documents/create",
+          "api-reference/documents/update",
+          "api-reference/documents/send",
+          "api-reference/documents/withdraw",
+          "api-reference/documents/download",
+          "api-reference/documents/delete"
+        ]
+      },
+      {
+        "group": "Recipients",
+        "icon": "users",
+        "pages": [
+          "api-reference/recipients/resend-invitation",
+          "api-reference/recipients/resend-completed-document"
+        ]
+      },
+      {
+        "group": "Templates",
+        "icon": "file-lines",
+        "pages": [
+          "api-reference/templates/list",
+          "api-reference/templates/get"
+        ]
+      },
+      {
+        "group": "Template snapshots",
+        "icon": "camera",
+        "pages": [
+          "api-reference/template-snapshots/create",
+          "api-reference/template-snapshots/delete"
+        ]
+      },
+      {
+        "group": "Attachments",
+        "icon": "paperclip",
+        "pages": [
+          "api-reference/attachments/create"
+        ]
+      },
+      {
+        "group": "Webhooks",
+        "icon": "webhook",
+        "pages": [
+          "api-reference/webhooks/list",
+          "api-reference/webhooks/create",
+          "api-reference/webhooks/delete",
+          "api-reference/webhooks/events"
+        ]
+      },
+      {
+        "group": "Team members",
         "icon": "user-group",
         "pages": [
           "api-reference/team-members/list",

@@ -1,0 +1,135 @@
+openapi: 3.0.3
+info:
+  title: NeetoSign Attachments APIs
+  version: 2.0.0
+servers:
+  - description: NeetoSign APIs
+    url: https://{your-subdomain}.neetosign.com/api/external/v2
+    variables:
+      your-subdomain:
+        default: spinkart
+        description: Replace **spinkart** with your [workspace's subdomain](/getting-started/workspace-subdomain).
+tags:
+  - name: Attachments
+    description: APIs to upload files.
+paths:
+  /attachments:
+    post:
+      summary: Upload an attachment
+      tags:
+        - Attachments
+      description: |
+        Upload a file and get a `signed_id` for it. Pass that `signed_id` as `file`, or as `signed_id` in `source_files`, on [Create a document](/api-reference/documents/create) to create a document from the file. Documents can only be created from PDFs.
+
+        The upload is a separate step because a file has no document to belong to until the document is created. Send the file as `multipart/form-data`. A file can be up to 50 MB.
+
+        Note that this endpoint is under `/api/external/v2`.
+      parameters:
+        - $ref: '#/components/parameters/api_key_header'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/upload_attachment_request'
+      responses:
+        '201':
+          description: Created - The file was uploaded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/attachment'
+        '401':
+          $ref: '#/components/responses/unauthorized_response'
+        '422':
+          description: Unprocessable Entity - No file was sent, or the file is larger than 50 MB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/error'
+              examples:
+                file_missing:
+                  summary: No file was sent
+                  value:
+                    error: File is required
+                file_too_large:
+                  summary: A file over 50 MB
+                  value:
+                    error: File size exceeds the maximum limit of 50 MB.
+components:
+  parameters:
+    api_key_header:
+      in: header
+      name: X-Api-Key
+      description: Use the X-Api-Key header to provide your workspace API key. Refer to [Authentication](/getting-started/authentication) for more information.
+      required: true
+      schema:
+        type: string
+  schemas:
+    upload_attachment_request:
+      type: object
+      required:
+        - file
+      properties:
+        file:
+          type: string
+          format: binary
+          description: The file to upload. Sent as `multipart/form-data`.
+    attachment:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: aaaabbbb-cccc-dddd-eeee-ffff00004444
+        signed_id:
+          type: string
+          description: |
+            Pass this as `file`, or as `signed_id` in `source_files`, on [Create a document](/api-reference/documents/create).
+          example: eyJfcmFpbHMiOnsiZGF0YSI6ImFhYWFiYmJiIiwicHVyIjoiYmxvYl9pZCJ9fQ==--9d2c4b
+        key:
+          type: string
+          example: 3ieihu6erxcialumauhj1pqs07hr
+        filename:
+          type: string
+          example: employment-agreement.pdf
+        content_type:
+          type: string
+          example: application/pdf
+        metadata:
+          type: object
+          example:
+            organization_id: 11112222-3333-4444-5555-666677778888
+            identified: true
+        service_name:
+          type: string
+          example: amazon
+        byte_size:
+          type: integer
+          example: 204812
+        checksum:
+          type: string
+          example: Y2hlY2tzdW1leGFtcGxlMTIzNA==
+        created_at:
+          type: string
+          format: date-time
+          example: '2026-12-01T08:29:51.000Z'
+        blob_url:
+          type: string
+          description: Link to the uploaded file.
+          example: https://spinkart.neetosign.com/rails/active_storage/blobs/redirect/eyJfcmFpbHMi.../employment-agreement.pdf
+    error:
+      type: object
+      properties:
+        error:
+          type: string
+          description: A human-readable error message.
+  responses:
+    unauthorized_response:
+      description: Unauthorized - The API key is missing, invalid or expired
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/error'
+          example:
+            error: Could not authenticate, invalid API Key

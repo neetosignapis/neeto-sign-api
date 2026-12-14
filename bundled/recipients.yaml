@@ -1,0 +1,122 @@
+openapi: 3.0.3
+info:
+  title: NeetoSign Recipients APIs
+  version: 1.0.0
+servers:
+  - description: NeetoSign APIs
+    url: https://{your-subdomain}.neetosign.com/api/external/v1
+    variables:
+      your-subdomain:
+        default: spinkart
+        description: Replace **spinkart** with your [workspace's subdomain](/getting-started/workspace-subdomain).
+tags:
+  - name: Recipients
+    description: APIs to email a document's recipients again.
+paths:
+  /recipients/{recipient_id}/resend_invitation:
+    post:
+      summary: Resend an invitation
+      tags:
+        - Recipients
+      description: |
+        Email a recipient again with a link to the document, as a reminder to sign or approve it.
+
+        Only a recipient whose status is `pending` can be reminded, on a document that is awaiting signature and has not expired. Any other recipient returns `403`.
+      parameters:
+        - $ref: '#/components/parameters/api_key_header'
+        - $ref: '#/components/parameters/recipient_id'
+      responses:
+        '200':
+          description: OK - The email is on its way
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/thumbs_up'
+        '401':
+          $ref: '#/components/responses/unauthorized_response'
+        '403':
+          description: Forbidden - The recipient is not awaiting signature
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/error'
+              example:
+                error: Cannot resend the invitation unless the recipient is awaiting signature.
+        '404':
+          $ref: '#/components/responses/recipient_not_found'
+  /recipients/{recipient_id}/resend_completed_document:
+    post:
+      summary: Resend the completed document
+      tags:
+        - Recipients
+      description: Email a recipient the completed document again. The document's status must be `completed`.
+      parameters:
+        - $ref: '#/components/parameters/api_key_header'
+        - $ref: '#/components/parameters/recipient_id'
+      responses:
+        '200':
+          description: OK - The email is on its way
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/thumbs_up'
+        '401':
+          $ref: '#/components/responses/unauthorized_response'
+        '404':
+          $ref: '#/components/responses/recipient_not_found'
+        '422':
+          description: Unprocessable Entity - The document is not completed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/error'
+              example:
+                error: The completion email can only be resent once the document is fully signed.
+components:
+  parameters:
+    recipient_id:
+      in: path
+      name: recipient_id
+      description: ID of the recipient, from `recipients` in the response of [Get a document](/api-reference/documents/get).
+      required: true
+      schema:
+        type: string
+        format: uuid
+        example: 4e5f6a7b-8c9d-4e0f-a1b2-c3d4e5f6a7b8
+    api_key_header:
+      in: header
+      name: X-Api-Key
+      description: Use the X-Api-Key header to provide your workspace API key. Refer to [Authentication](/getting-started/authentication) for more information.
+      required: true
+      schema:
+        type: string
+  responses:
+    recipient_not_found:
+      description: Not Found - The recipient does not exist
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/error'
+          example:
+            error: Recipient does not exist.
+    unauthorized_response:
+      description: Unauthorized - The API key is missing, invalid or expired
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/error'
+          example:
+            error: Could not authenticate, invalid API Key
+  schemas:
+    thumbs_up:
+      type: object
+      properties:
+        notice_code:
+          type: string
+          example: thumbs_up
+    error:
+      type: object
+      properties:
+        error:
+          type: string
+          description: A human-readable error message.

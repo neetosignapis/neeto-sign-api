@@ -1,0 +1,108 @@
+openapi: 3.0.3
+info:
+  title: NeetoSign Templates APIs
+  version: 1.0.0
+
+servers:
+  $ref: "../schemas/common.yaml#/servers_v1"
+
+tags:
+  - name: Templates
+    description: APIs to list and read the templates in the workspace.
+
+paths:
+  /templates:
+    get:
+      summary: List templates
+      tags:
+        - Templates
+      description: |
+        List the templates in the workspace, most recently updated first. Templates whose file could not be processed are left out.
+
+        Use a template's `id` as `template_id` on [Create a document](/api-reference/documents/create), and its `roles` to decide which `role_index` each recipient gets.
+      parameters:
+        - $ref: "../schemas/common.yaml#/api_key_header"
+        - in: query
+          name: status
+          description: Only list templates with this status. Pass a single value.
+          required: false
+          schema:
+            type: string
+            enum: ["processing", "ready"]
+            example: "ready"
+        - in: query
+          name: search_term
+          description: Only list templates whose name contains this text. Case insensitive.
+          required: false
+          schema:
+            type: string
+            example: "NDA"
+        - in: query
+          name: sort_by
+          description: Field to sort by. Defaults to `updated_at`.
+          required: false
+          schema:
+            type: string
+            enum: ["name", "created_at", "updated_at"]
+            default: "updated_at"
+        - in: query
+          name: order_by
+          description: Sort direction. Defaults to `desc`.
+          required: false
+          schema:
+            type: string
+            enum: ["asc", "desc"]
+            default: "desc"
+        - $ref: "../schemas/common.yaml#/page_number_param"
+        - $ref: "../schemas/common.yaml#/page_size_param"
+      responses:
+        "200":
+          description: OK - Request succeeded
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/template.yaml#/components/schemas/template_list_response"
+        "401":
+          $ref: "../schemas/common.yaml#/unauthorized_response"
+        "422":
+          description: Unprocessable Entity - The status filter is invalid
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/common.yaml#/components/schemas/error"
+              example:
+                error: "status must be a single value, either processing or ready."
+
+  /templates/{template_id}:
+    get:
+      summary: Get a template
+      tags:
+        - Templates
+      description: Get a template with its roles, fields, file and page images.
+      parameters:
+        - $ref: "../schemas/common.yaml#/api_key_header"
+        - in: path
+          name: template_id
+          description: ID of the template. You can get it from [List templates](/api-reference/templates/list).
+          required: true
+          schema:
+            type: string
+            format: uuid
+            example: "8d4a1f2e-3b6c-4e7a-9f10-2c5d8e7b6a41"
+      responses:
+        "200":
+          description: OK - Request succeeded
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/template.yaml#/components/schemas/template_detail"
+        "401":
+          $ref: "../schemas/common.yaml#/unauthorized_response"
+        "404":
+          description: Not Found - The template does not exist
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/common.yaml#/components/schemas/error"
+              example:
+                error: "Template does not exist."

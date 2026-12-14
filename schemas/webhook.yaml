@@ -1,0 +1,55 @@
+components:
+  schemas:
+    webhook_event:
+      type: string
+      enum:
+        - document.uploaded
+        - document.created_from_template
+        - document.sent
+        - document.opened
+        - document.signed
+        - document.completed
+        - document.rejected
+        - document.cancelled
+        - reviewer.approved
+        - receiver.notified
+        - recipient.expired
+        - reminder.sent
+        - template.created
+        - template.updated
+        - template.deleted
+        - template.used
+
+    webhook:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: "6b0f3c2a-9d1e-4f7b-8a2c-3e4d5f6a7b8c"
+        endpoint:
+          type: string
+          description: URL the events are sent to.
+          example: "https://example.com/neetosign/webhooks"
+        is_active:
+          type: boolean
+          description: Whether events are being sent to the endpoint.
+          example: true
+        version:
+          type: string
+          description: Version of the payload format.
+          example: "v1"
+        created_at:
+          type: string
+          format: date-time
+          example: "2026-11-16T09:30:00.000Z"
+        version_expired:
+          type: boolean
+          description: Whether the payload version is no longer supported.
+          example: false
+        events:
+          type: array
+          description: Events the webhook is subscribed to. See [Webhook events](/api-reference/webhooks/events).
+          items:
+            $ref: "#/components/schemas/webhook_event"
+          example: ["document.completed", "document.rejected"]

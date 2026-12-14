@@ -1,0 +1,548 @@
+components:
+  schemas:
+    document_status:
+      type: string
+      enum: ["draft", "awaiting_signature", "completed", "declined", "withdrawn", "expired", "failed"]
+      description: >
+        `draft` until it is sent, `awaiting_signature` while recipients are signing, then `completed` once
+        everyone has signed or approved. `declined` when a recipient declines it, `withdrawn` when it is
+        withdrawn, and `expired` when it runs out of time.
+      example: "awaiting_signature"
+
+    recipient_status:
+      type: string
+      enum: ["unsent", "waiting", "pending", "signed", "approved", "declined", "withdrawn", "notified"]
+      description: >
+        `unsent` before the document is sent. `pending` when it is the recipient's turn, `waiting` while
+        an earlier recipient in a sequential document has yet to act. `signed` (signer), `approved`
+        (reviewer) or `declined` once they act, `withdrawn` when the document is withdrawn first, and
+        `notified` for a receiver who was sent a copy.
+      example: "pending"
+
+    recipient_function:
+      type: string
+      enum: ["signer", "reviewer", "receiver"]
+      description: What the recipient does, taken from the `function` of their role.
+      example: "signer"
+
+    verification_method:
+      type: string
+      nullable: true
+      enum: ["email_code", "access_code", null]
+      description: How the recipient proves who they are before opening the document. `null` when no check is set.
+      example: null
+
+    person:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: "aaaabbbb-cccc-dddd-eeee-ffff00001111"
+        name:
+          type: string
+          example: "Oliver Smith"
+        email:
+          type: string
+          example: "oliver@example.com"
+
+    # A recipient to add to a document
+    recipient_input:
+      type: object
+      required:
+        - role_index
+        - email
+      properties:
+        role_index:
+          type: integer
+          description: >
+            `index` of the role this recipient fills, from the document's or template's `roles`. It must be a
+            role other than the sender role (index `0`), and each recipient needs a different role. A string of
+            digits such as `"1"` is also accepted, for form-encoded requests.
+          example: 1
+        email:
+          type: string
+          format: email
+          description: Email of the recipient. Each recipient needs a different email.
+          example: "eve@example.com"
+        name:
+          type: string
+          description: Name of the recipient.
+          example: "Eve Smith"
+
+    # Recipient as returned in lists and webhooks
+    recipient_summary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Use this ID with the [Recipients](/api-reference/recipients/resend-invitation) endpoints.
+          example: "4e5f6a7b-8c9d-4e0f-a1b2-c3d4e5f6a7b8"
+        name:
+          type: string
+          nullable: true
+          example: "Eve Smith"
+        email:
+          type: string
+          example: "eve@example.com"
+        function:
+          $ref: "#/components/schemas/recipient_function"
+        status:
+          $ref: "#/components/schemas/recipient_status"
+        role_label:
+          type: string
+          nullable: true
+          description: Name of the recipient's role.
+          example: "Client"
+        signing_order:
+          type: integer
+          nullable: true
+          example: 1
+        opened_at:
+          type: string
+          format: date-time
+          nullable: true
+          example: "2026-12-01T09:12:44Z"
+        signed_at:
+          type: string
+          format: date-time
+          nullable: true
+          example: null
+        approved_at:
+          type: string
+          format: date-time
+          nullable: true
+          example: null
+        declined_at:
+          type: string
+          format: date-time
+          nullable: true
+          example: null
+        declined_reason:
+          type: string
+          nullable: true
+          example: null
+        verification_method:
+          $ref: "#/components/schemas/verification_method"
+
+    # Recipient as returned with a document
+    recipient:
+      allOf:
+        - $ref: "#/components/schemas/recipient_summary"
+        - type: object
+          properties:
+            role_index:
+              type: integer
+              nullable: true
+              description: "`index` of the recipient's role."
+              example: 1
+
+    # Document as returned in lists
+    document_summary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: "3f2a9c1e-7b4d-4e8a-9c6f-1d2e3f4a5b6c"
+        external_id:
+          type: string
+          nullable: true
+          description: The `external_id` you passed when creating the document. See [Idempotency](/getting-started/idempotency).
+          example: "contract-1042"
+        name:
+          type: string
+          example: "Mutual NDA - Eve Smith"
+        status:
+          $ref: "#/components/schemas/document_status"
+        created_at:
+          type: string
+          format: date-time
+          example: "2026-12-01T08:30:00Z"
+        updated_at:
+          type: string
+          format: date-time
+          example: "2026-12-01T09:12:44Z"
+        sent_at:
+          type: string
+          format: date-time
+          nullable: true
+          example: "2026-12-01T08:30:02Z"
+        completed_at:
+          type: string
+          format: date-time
+          nullable: true
+          example: null
+        expires_at:
+          type: string
+          format: date-time
+          nullable: true
+          example: "2026-12-31T08:30:02Z"
+        template_id:
+          type: string
+          format: uuid
+          nullable: true
+          example: null
+        sender:
+          type: object
+          allOf:
+            - $ref: "#/components/schemas/person"
+          nullable: true
+        recipients:
+          type: array
+          description: Everyone on the document, in signing order. Receivers come last.
+          items:
+            $ref: "#/components/schemas/recipient_summary"
+
+    activity:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d"
+        key:
+          type: string
+          enum:
+            - document_created
+            - document_created_from_template
+            - document_created_from_batch
+            - document_sent
+            - recipient_invited
+            - recipient_reinvited
+            - recipient_reminded
+            - recipient_opened
+            - recipient_verification_code_sent
+            - recipient_identity_verified
+            - recipient_identity_verification_failed
+            - consent_accepted
+            - recipient_uploaded_file
+            - recipient_completed
+            - recipient_approved
+            - recipient_declined
+            - document_completed
+            - document_withdrawn
+            - document_expired
+            - seal_failed
+          example: "document_sent"
+        metadata:
+          type: object
+          description: Details of the activity. Activities that came through the API carry `via` set to `api` and the `api_key_label` of the key used.
+          example:
+            via: "api"
+            api_key_label: "CRM integration"
+        created_at:
+          type: string
+          format: date-time
+          example: "2026-12-01T08:30:02.000Z"
+        performer:
+          allOf:
+            - $ref: "#/components/schemas/person"
+          description: Who performed the activity. Left out when no team member performed it.
+
+    uploaded_file:
+      type: object
+      description: A file a signer uploaded to a `file_upload` field.
+      properties:
+        id:
+          type: string
+          example: "b1c2d3e4-f5a6-4b7c-8d9e-0f1a2b3c4d5e"
+        recipient_id:
+          type: string
+          format: uuid
+          example: "4e5f6a7b-8c9d-4e0f-a1b2-c3d4e5f6a7b8"
+        field_uuid:
+          type: string
+          example: "c3d4e5f6-a7b8-4c9d-8e0f-1a2b3c4d5e6f"
+        filename:
+          type: string
+          example: "passport.pdf"
+        byte_size:
+          type: integer
+          example: 284113
+        content_type:
+          type: string
+          example: "application/pdf"
+        sha256:
+          type: string
+          example: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+
+    # Document with everything about it
+    document:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: "3f2a9c1e-7b4d-4e8a-9c6f-1d2e3f4a5b6c"
+        external_id:
+          type: string
+          nullable: true
+          description: The `external_id` you passed when creating the document. See [Idempotency](/getting-started/idempotency).
+          example: "contract-1042"
+        name:
+          type: string
+          example: "Mutual NDA - Eve Smith"
+        status:
+          $ref: "#/components/schemas/document_status"
+        organization_id:
+          type: string
+          format: uuid
+          example: "11112222-3333-4444-5555-666677778888"
+        message:
+          type: string
+          nullable: true
+          description: Message in the email sent to recipients.
+          example: "Please review and sign the NDA by Friday."
+        subject:
+          type: string
+          nullable: true
+          description: Subject of the email sent to recipients.
+          example: "Please sign: Mutual NDA"
+        routing:
+          type: string
+          enum: ["parallel", "sequential"]
+          description: "`parallel` sends to every recipient at once. `sequential` sends to one recipient at a time, in signing order."
+          example: "parallel"
+        is_decline_reason_required:
+          type: boolean
+          description: Whether a recipient must give a reason to decline.
+          example: false
+        expires_in_days:
+          type: integer
+          nullable: true
+          description: Days the document stays open for signing once it is sent. `null` means it never expires.
+          example: 30
+        auto_reminder_enabled:
+          type: boolean
+          description: Whether recipients who haven't acted get reminder emails.
+          example: true
+        reminder_interval_days:
+          type: integer
+          nullable: true
+          description: Days between reminders.
+          example: 3
+        max_reminders:
+          type: integer
+          nullable: true
+          description: Most reminders one recipient gets.
+          example: 3
+        expires_at:
+          type: string
+          format: date-time
+          nullable: true
+          example: "2026-12-31T08:30:02.000Z"
+        sent_at:
+          type: string
+          format: date-time
+          nullable: true
+          example: "2026-12-01T08:30:02.000Z"
+        completed_at:
+          type: string
+          format: date-time
+          nullable: true
+          example: null
+        created_at:
+          type: string
+          format: date-time
+          example: "2026-12-01T08:30:00.000Z"
+        updated_at:
+          type: string
+          format: date-time
+          example: "2026-12-01T09:12:44.000Z"
+        preview_state:
+          type: string
+          nullable: true
+          enum: ["processing", "ready", "failed", null]
+          description: >
+            `processing` while NeetoSign prepares the document's pages, and `ready` once it is done. A document
+            can be sent only when its pages are ready.
+          example: "ready"
+        recipients:
+          type: array
+          items:
+            $ref: "#/components/schemas/recipient"
+          example:
+            - id: "4e5f6a7b-8c9d-4e0f-a1b2-c3d4e5f6a7b8"
+              name: "Eve Smith"
+              email: "eve@example.com"
+              function: "signer"
+              role_label: "Client"
+              role_index: 1
+              signing_order: 1
+              status: "pending"
+              opened_at: "2026-12-01T09:12:44.000Z"
+              signed_at: null
+              approved_at: null
+              declined_at: null
+              declined_reason: null
+              verification_method: null
+            - id: "5f6a7b8c-9d0e-4f1a-b2c3-d4e5f6a7b8c9"
+              name: "Oliver Smith"
+              email: "oliver@example.com"
+              function: "signer"
+              role_label: "Company"
+              role_index: 2
+              signing_order: 2
+              status: "pending"
+              opened_at: null
+              signed_at: null
+              approved_at: null
+              declined_at: null
+              declined_reason: null
+              verification_method: null
+        activities:
+          type: array
+          description: The document's activity log.
+          items:
+            $ref: "#/components/schemas/activity"
+        file_url:
+          type: string
+          description: Link to view the document's PDF. Present once the document has a file.
+          example: "https://spinkart.neetosign.com/rails/active_storage/blobs/redirect/eyJfcmFpbHMi.../mutual-nda.pdf?disposition=inline"
+        file_download_url:
+          type: string
+          description: Link to download the document's PDF. Present once the document has a file.
+          example: "https://spinkart.neetosign.com/rails/active_storage/blobs/redirect/eyJfcmFpbHMi.../mutual-nda.pdf?disposition=attachment"
+        signed_file_url:
+          type: string
+          description: >
+            Link to download the signed PDF, which includes the audit certificate. Present once the document
+            is completed and sealed. The link works for 5 minutes, so fetch the document again for a fresh one.
+          example: "https://spinkart.neetosign.com/rails/active_storage/blobs/eyJfcmFpbHMi.../mutual-nda.pdf?disposition=attachment"
+        uploaded_files:
+          type: array
+          description: Files signers uploaded to `file_upload` fields.
+          items:
+            allOf:
+              - $ref: "#/components/schemas/uploaded_file"
+              - type: object
+                properties:
+                  download_url:
+                    type: string
+                    description: Link to download the file. It works for 5 minutes.
+                    example: "https://spinkart.neetosign.com/rails/active_storage/blobs/eyJfcmFpbHMi.../passport.pdf?disposition=attachment"
+          example: []
+        content_hash:
+          type: string
+          description: SHA-256 digest of the document's PDF, in hex. Present once it has been computed.
+          example: "2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae"
+        fields:
+          type: array
+          items:
+            $ref: "./template.yaml#/components/schemas/field"
+        roles:
+          type: array
+          items:
+            $ref: "./template.yaml#/components/schemas/role"
+        prefill_overrides:
+          type: object
+          nullable: true
+          description: Values given for the sender fields, keyed by field `uuid`.
+          example:
+            "0e7f2c9a-1d4b-4a6e-8c3f-5b2a7d9e1f60": "Acme Inc."
+        sender:
+          $ref: "#/components/schemas/person"
+        file_size:
+          type: integer
+          description: Size of the document's PDF in bytes. Present once the document has a file.
+          example: 184320
+        source_files:
+          type: array
+          description: The PDFs the document was built from, in the order they were combined.
+          items:
+            $ref: "./template.yaml#/components/schemas/source_file"
+        page_count:
+          type: integer
+          example: 2
+        pages:
+          type: array
+          description: An image of each page, in page order.
+          items:
+            type: object
+            properties:
+              number:
+                type: integer
+                description: Page number, starting from 1.
+                example: 1
+              url:
+                type: string
+                example: "https://spinkart.neetosign.com/rails/active_storage/blobs/redirect/eyJfcmFpbHMi.../page-1.png?disposition=inline"
+
+    document_list_response:
+      type: object
+      properties:
+        documents:
+          type: array
+          items:
+            $ref: "#/components/schemas/document_summary"
+        pagination:
+          $ref: "./common.yaml#/components/schemas/pagination"
+
+    # Email and signing settings used when a document is sent
+    send_settings:
+      type: object
+      properties:
+        subject:
+          type: string
+          maxLength: 255
+          description: Subject of the email sent to recipients.
+          example: "Please sign: Mutual NDA"
+        message:
+          type: string
+          maxLength: 1000
+          description: Message in the email sent to recipients.
+          example: "Please review and sign the NDA by Friday."
+        routing:
+          type: string
+          enum: ["parallel", "sequential"]
+          description: "`parallel` sends to every recipient at once. `sequential` sends to one recipient at a time, in signing order."
+          example: "sequential"
+        expires_in_days:
+          type: integer
+          minimum: 1
+          maximum: 90
+          description: >
+            Days the document stays open for signing once it is sent. To make the document never expire, use
+            `never_expires` instead.
+          example: 14
+        never_expires:
+          type: boolean
+          description: >
+            Set to `true` so the document never expires. It takes precedence over `expires_in_days`. `false` on its
+            own changes nothing; pass `expires_in_days` to give the document an expiry. Any value other than `true`
+            or `false` returns `422`.
+          example: false
+        auto_reminder_enabled:
+          type: boolean
+          description: Whether recipients who haven't acted get reminder emails.
+          example: true
+        reminder_interval_days:
+          type: integer
+          minimum: 1
+          maximum: 90
+          description: Days between reminders.
+          example: 3
+        max_reminders:
+          type: integer
+          minimum: 1
+          maximum: 5
+          description: Most reminders one recipient gets.
+          example: 3
+        is_decline_reason_required:
+          type: boolean
+          description: Whether a recipient must give a reason to decline.
+          example: false
+
+    prefill_overrides:
+      type: object
+      additionalProperties:
+        type: string
+      description: >
+        Values for the sender fields, the fields of the sender role (`is_sender: true`), keyed by field `uuid`.
+        A sender field you leave out keeps the template's `value`. When the document is sent, every sender field
+        needs a value, from here or from the template. Each value can be at most 255 characters on one line, or up
+        to 8 lines for an `address` field, with no tabs or control characters.
+      example:
+        "0e7f2c9a-1d4b-4a6e-8c3f-5b2a7d9e1f60": "Acme Inc."

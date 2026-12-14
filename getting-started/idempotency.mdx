@@ -1,0 +1,83 @@
+---
+title: "Idempotency"
+description: "Retry document requests safely without creating or sending a document twice."
+---
+
+A request can time out or fail on the network after NeetoSign has already acted on it. To retry such a request without creating a second document, or sending one twice, pass a key with it. A retry with the same key returns what the first request did.
+
+## Creating documents
+
+[Create a document](/api-reference/documents/create) accepts one of two keys. Pass either, not both.
+
+<ParamField body='document.external_id' type='string'>
+  Your own ID for the document, such as the ID of the contract or deal in your system. Up to 255 characters, and unique in the workspace. NeetoSign stores it on the document and returns it as `external_id`, so you can also find the document with `external_id` on [List documents](/api-reference/documents/list).
+</ParamField>
+
+<ParamField body='document.idempotency_key' type='string'>
+  A unique key for this request, such as a UUID. Up to 255 characters. Keys are checked per sender, so the same key with a different `sender_email` creates a new document.
+</ParamField>
+
+When a document with the same `external_id`, or the same sender and `idempotency_key`, already exists:
+
+- NeetoSign returns the existing document with `200` instead of `201`. The rest of the request is not used to change it.
+- If the request has `recipients` and the existing document is still a draft, NeetoSign sends it. This lets a retry finish a create-and-send request whose send didn't go through.
+
+<Note>
+  If two requests with the same `external_id` arrive at once, the second gets `409 Conflict` while the first is still being processed. Retry it after a moment to get the document.
+
+  ```json 409 Conflict
+  {
+    "error": "A document with this external_id is still being created. Retry the request."
+  }
+  ```
+</Note>
+
+```bash
+curl --request POST \
+  --url "https://{your-subdomain}.neetosign.com/api/external/v1/documents" \
+  --header 'X-Api-Key: your-api-key' \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "document": {
+      "sender_email": "oliver@example.com",
+      "template_id": "8d4a1f2e-3b6c-4e7a-9f10-2c5d8e7b6a41",
+      "external_id": "contract-1042",
+      "recipients": [
+        { "role_index": 1, "name": "Eve Smith", "email": "eve@example.com" },
+        { "role_index": 2, "name": "Oliver Smith", "email": "oliver@example.com" }
+      ]
+    }
+  }'
+```
+
+## Sending documents
+
+[Send a document](/api-reference/documents/send) accepts `idempotency_key`.
+
+<ParamField body='document.idempotency_key' type='string'>
+  A unique key for this send, such as a UUID. A retry with the same key within 24 hours returns the sent document with `200`.
+</ParamField>
+
+Without a key, sending a document that was already sent returns `422`:
+
+```json 422 Unprocessable Entity
+{
+  "error": "Cannot send a document once it has been sent."
+}
+```
+
+<Note>
+  A retry that arrives while the first send is still being processed gets `409 Conflict`. Retry it after a moment.
+
+  ```json 409 Conflict
+  {
+    "error": "This document is still being sent with this idempotency_key. Retry in a moment."
+  }
+  ```
+</Note>
+
+## Best practices
+
+1. **Generate the key before the first attempt** and reuse it for every retry of that request.
+2. **Use `external_id` when you have your own ID** for the document. It also lets you look the document up later.
+3. **Treat `409` as "retry later"**, with a short wait between attempts.

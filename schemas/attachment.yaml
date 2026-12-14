@@ -1,0 +1,55 @@
+components:
+  schemas:
+    upload_attachment_request:
+      type: object
+      required: [file]
+      properties:
+        file:
+          type: string
+          format: binary
+          description: The file to upload. Sent as `multipart/form-data`.
+
+    attachment:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: "aaaabbbb-cccc-dddd-eeee-ffff00004444"
+        signed_id:
+          type: string
+          description: >
+            Pass this as `file`, or as `signed_id` in `source_files`, on
+            [Create a document](/api-reference/documents/create).
+          example: "eyJfcmFpbHMiOnsiZGF0YSI6ImFhYWFiYmJiIiwicHVyIjoiYmxvYl9pZCJ9fQ==--9d2c4b"
+        key:
+          type: string
+          example: "3ieihu6erxcialumauhj1pqs07hr"
+        filename:
+          type: string
+          example: "employment-agreement.pdf"
+        content_type:
+          type: string
+          example: "application/pdf"
+        metadata:
+          type: object
+          example:
+            organization_id: "11112222-3333-4444-5555-666677778888"
+            identified: true
+        service_name:
+          type: string
+          example: "amazon"
+        byte_size:
+          type: integer
+          example: 204812
+        checksum:
+          type: string
+          example: "Y2hlY2tzdW1leGFtcGxlMTIzNA=="
+        created_at:
+          type: string
+          format: date-time
+          example: "2026-12-01T08:29:51.000Z"
+        blob_url:
+          type: string
+          description: Link to the uploaded file.
+          example: "https://spinkart.neetosign.com/rails/active_storage/blobs/redirect/eyJfcmFpbHMi.../employment-agreement.pdf"

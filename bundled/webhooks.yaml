@@ -1,0 +1,287 @@
+openapi: 3.0.3
+info:
+  title: NeetoSign Webhooks APIs
+  version: 1.0.0
+servers:
+  - description: NeetoSign APIs
+    url: https://{your-subdomain}.neetosign.com/api/external/v1
+    variables:
+      your-subdomain:
+        default: spinkart
+        description: Replace **spinkart** with your [workspace's subdomain](/getting-started/workspace-subdomain).
+tags:
+  - name: Webhooks
+    description: APIs to manage the webhooks of the workspace.
+paths:
+  /webhooks:
+    get:
+      summary: List webhooks
+      tags:
+        - Webhooks
+      description: List the webhooks of the workspace, oldest first. The secret is not returned.
+      parameters:
+        - $ref: '#/components/parameters/api_key_header'
+        - $ref: '#/components/parameters/page_number_param'
+        - $ref: '#/components/parameters/page_size_param'
+      responses:
+        '200':
+          description: OK - Request succeeded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  webhooks:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/webhook'
+                  pagination:
+                    $ref: '#/components/schemas/pagination'
+        '401':
+          $ref: '#/components/responses/unauthorized_response'
+    post:
+      summary: Create a webhook
+      tags:
+        - Webhooks
+      description: |
+        Subscribe an endpoint to events in the workspace. NeetoSign sends each event as a `POST` with a JSON body. See [Webhook events](/api-reference/webhooks/events) for the events and how to verify a delivery.
+
+        The response is the only place the API returns the webhook's `secret`, so store it with the webhook's `id`.
+      parameters:
+        - $ref: '#/components/parameters/api_key_header'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - webhook
+              properties:
+                webhook:
+                  type: object
+                  required:
+                    - endpoint
+                  properties:
+                    endpoint:
+                      type: string
+                      description: An http or https URL to send events to. Each endpoint can be subscribed once per workspace.
+                      example: https://example.com/neetosign/webhooks
+                    events:
+                      type: array
+                      description: |
+                        Events to subscribe to. When omitted, the webhook is subscribed to every event that exists when it is created.
+                      items:
+                        $ref: '#/components/schemas/webhook_event'
+                      example:
+                        - document.completed
+                        - document.rejected
+                    secret:
+                      type: string
+                      description: |
+                        Secret used to sign each delivery. When omitted, NeetoSign generates a 64-character secret.
+                      example: f3b9c2e1a7d84f6e9b0c5a2d1e8f7a6b
+      responses:
+        '201':
+          description: Created - The webhook was created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  webhook:
+                    allOf:
+                      - $ref: '#/components/schemas/webhook'
+                      - type: object
+                        properties:
+                          secret:
+                            type: string
+                            description: Secret used to sign each delivery.
+                            example: 9f2c4e7a1b3d5f8e0a6c2b4d7e9f1a3c5b8d0e2f4a6c8e1b3d5f7a9c2e4b6d8f
+        '401':
+          $ref: '#/components/responses/unauthorized_response'
+        '422':
+          description: Unprocessable Entity - The request is invalid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/error'
+              examples:
+                invalid_endpoint:
+                  summary: Endpoint that isn't an http or https URL
+                  value:
+                    error: Endpoint 'example.com/hooks' must be an http or https URL.
+                endpoint_taken:
+                  summary: Endpoint already subscribed in the workspace
+                  value:
+                    error: Endpoint has already been taken
+                unknown_events:
+                  summary: Unknown event
+                  value:
+                    error: 'Unknown events: document.deleted.'
+                events_not_a_list:
+                  summary: events is not a list, or is empty
+                  value:
+                    error: events must be a non-empty list of event identifiers.
+                secret_not_a_string:
+                  summary: secret is not a string
+                  value:
+                    error: secret must be a string.
+  /webhooks/{webhook_id}:
+    delete:
+      summary: Delete a webhook
+      tags:
+        - Webhooks
+      description: Delete a webhook. Its endpoint stops receiving events.
+      parameters:
+        - $ref: '#/components/parameters/api_key_header'
+        - in: path
+          name: webhook_id
+          description: ID of the webhook. You can get it from [List webhooks](/api-reference/webhooks/list).
+          required: true
+          schema:
+            type: string
+            format: uuid
+            example: 6b0f3c2a-9d1e-4f7b-8a2c-3e4d5f6a7b8c
+      responses:
+        '200':
+          description: OK - The webhook was deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/notice'
+              example:
+                notice: The webhook is successfully deleted.
+        '401':
+          $ref: '#/components/responses/unauthorized_response'
+        '404':
+          description: Not Found - The webhook does not exist
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/error'
+              example:
+                error: Webhook does not exist.
+components:
+  parameters:
+    api_key_header:
+      in: header
+      name: X-Api-Key
+      description: Use the X-Api-Key header to provide your workspace API key. Refer to [Authentication](/getting-started/authentication) for more information.
+      required: true
+      schema:
+        type: string
+    page_number_param:
+      in: query
+      name: page_number
+      description: Page of results to retrieve, starting from 1. Defaults to 1 when omitted.
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    page_size_param:
+      in: query
+      name: page_size
+      description: Number of results per page. Defaults to 30 when omitted. The maximum is 100.
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 30
+  schemas:
+    webhook_event:
+      type: string
+      enum:
+        - document.uploaded
+        - document.created_from_template
+        - document.sent
+        - document.opened
+        - document.signed
+        - document.completed
+        - document.rejected
+        - document.cancelled
+        - reviewer.approved
+        - receiver.notified
+        - recipient.expired
+        - reminder.sent
+        - template.created
+        - template.updated
+        - template.deleted
+        - template.used
+    webhook:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 6b0f3c2a-9d1e-4f7b-8a2c-3e4d5f6a7b8c
+        endpoint:
+          type: string
+          description: URL the events are sent to.
+          example: https://example.com/neetosign/webhooks
+        is_active:
+          type: boolean
+          description: Whether events are being sent to the endpoint.
+          example: true
+        version:
+          type: string
+          description: Version of the payload format.
+          example: v1
+        created_at:
+          type: string
+          format: date-time
+          example: '2026-11-16T09:30:00.000Z'
+        version_expired:
+          type: boolean
+          description: Whether the payload version is no longer supported.
+          example: false
+        events:
+          type: array
+          description: Events the webhook is subscribed to. See [Webhook events](/api-reference/webhooks/events).
+          items:
+            $ref: '#/components/schemas/webhook_event'
+          example:
+            - document.completed
+            - document.rejected
+    pagination:
+      type: object
+      properties:
+        total_records:
+          type: integer
+          description: Total number of records.
+          example: 42
+        total_pages:
+          type: integer
+          description: Total number of pages available.
+          example: 2
+        current_page_number:
+          type: integer
+          description: Current page number.
+          example: 1
+        page_size:
+          type: integer
+          description: Number of records per page.
+          example: 30
+    error:
+      type: object
+      properties:
+        error:
+          type: string
+          description: A human-readable error message.
+    notice:
+      type: object
+      properties:
+        notice:
+          type: string
+          description: A human-readable confirmation message.
+  responses:
+    unauthorized_response:
+      description: Unauthorized - The API key is missing, invalid or expired
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/error'
+          example:
+            error: Could not authenticate, invalid API Key

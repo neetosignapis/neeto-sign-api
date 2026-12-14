@@ -1,0 +1,890 @@
+openapi: 3.0.3
+info:
+  title: NeetoSign Documents APIs
+  version: 1.0.0
+
+servers:
+  $ref: "../schemas/common.yaml#/servers_v1"
+
+tags:
+  - name: Documents
+    description: APIs to create, send, track and download documents.
+
+paths:
+  /documents:
+    get:
+      summary: List documents
+      tags:
+        - Documents
+      description: |
+        List the documents in the workspace, most recently updated first. Documents with status `failed` are left out unless you ask for them with `status`.
+
+        Use `updated_since` to fetch only what changed since your last sync. For everything about one document, including its fields, activity and download links, use [Get a document](/api-reference/documents/get).
+      parameters:
+        - $ref: "../schemas/common.yaml#/api_key_header"
+        - in: query
+          name: status[]
+          description: >
+            Only list documents with these statuses, such as `status[]=draft&status[]=completed`.
+          required: false
+          schema:
+            type: array
+            items:
+              $ref: "../schemas/document.yaml#/components/schemas/document_status"
+          style: form
+          explode: true
+        - in: query
+          name: external_id
+          description: Only list the document with this `external_id`.
+          required: false
+          schema:
+            type: string
+            example: "contract-1042"
+        - in: query
+          name: sender_email
+          description: Only list documents sent by this team member. Case insensitive.
+          required: false
+          schema:
+            type: string
+            format: email
+            example: "oliver@example.com"
+        - in: query
+          name: search_term
+          description: Only list documents whose name, or a recipient's email, contains this text. Case insensitive.
+          required: false
+          schema:
+            type: string
+            example: "NDA"
+        - in: query
+          name: created_since
+          description: Only list documents created at or after this time, as an ISO 8601 timestamp.
+          required: false
+          schema:
+            type: string
+            format: date-time
+            example: "2026-12-01T00:00:00Z"
+        - in: query
+          name: updated_since
+          description: Only list documents updated at or after this time, as an ISO 8601 timestamp.
+          required: false
+          schema:
+            type: string
+            format: date-time
+            example: "2026-12-01T00:00:00Z"
+        - $ref: "../schemas/common.yaml#/page_number_param"
+        - $ref: "../schemas/common.yaml#/page_size_param"
+      responses:
+        "200":
+          description: OK - Request succeeded
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/document.yaml#/components/schemas/document_list_response"
+        "401":
+          $ref: "../schemas/common.yaml#/unauthorized_response"
+        "422":
+          description: Unprocessable Entity - A filter is invalid
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/common.yaml#/components/schemas/error"
+              examples:
+                invalid_status:
+                  summary: Unknown status
+                  value:
+                    error: "status must be one or more of draft, awaiting_signature, completed, declined, withdrawn, expired, failed."
+                invalid_timestamp:
+                  summary: Timestamp that isn't ISO 8601
+                  value:
+                    error: "created_since and updated_since must be ISO 8601 timestamps."
+
+    post:
+      summary: Create a document
+      tags:
+        - Documents
+      description: |
+        Create a document from a template or from PDF files. Fields go under `document`.
+
+        **From a template.** Pass `template_id`, the ID of a [template](/api-reference/templates/list) or a [template snapshot](/api-reference/template-snapshots/create). The document gets the template's file, roles and fields.
+
+        **From PDF files.** Pass `file` or `source_files`, along with `name`. Upload each PDF first with [Upload an attachment](/api-reference/attachments/create) and pass its `signed_id`, or send `file` itself in a `multipart/form-data` request. Up to 10 PDFs can be combined into one document, in the order given, and each file can be up to 50 MB. A document created from files is a draft without fields; place its fields in NeetoSign before you send it.
+
+        **Email and signing settings.** You can pass `prefill_overrides` and the email and signing settings, such as `subject`, `message`, `routing` and `expires_in_days`. Settings you leave out take the workspace's defaults. An invalid value returns `422` and no document is created.
+
+        **Draft or send.** Without `recipients`, the document is created as a draft and the settings are saved on it. Send it later with [Send a document](/api-reference/documents/send). With `template_id`, pass `recipients` to send the document straight away. Each recipient fills one role of the template, picked by `role_index`, and every role except the sender role needs a recipient.
+
+        **Retries.** Pass `external_id` or `idempotency_key` so that a retried request returns the document the first one created instead of creating another. See [Idempotency](/getting-started/idempotency).
+
+        Returns `201` with the new document, or `200` with the existing document when `external_id` or `idempotency_key` matches one. The status is `awaiting_signature` when the document was sent and `draft` otherwise.
+      parameters:
+        - $ref: "../schemas/common.yaml#/api_key_header"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - document
+              properties:
+                document:
+                  allOf:
+                    - type: object
+                      required:
+                        - sender_email
+                      properties:
+                        sender_email:
+                          type: string
+                          format: email
+                          description: Email of the active team member the document is sent from.
+                          example: "oliver@example.com"
+                        template_id:
+                          type: string
+                          format: uuid
+                          description: >
+                            ID of a template or template snapshot whose status is `ready`. Required unless you pass
+                            `file` or `source_files`.
+                          example: "8d4a1f2e-3b6c-4e7a-9f10-2c5d8e7b6a41"
+                        file:
+                          type: string
+                          description: >
+                            `signed_id` of a PDF uploaded with [Upload an attachment](/api-reference/attachments/create).
+                            Use it instead of `template_id` to create a document from one file. The file can be up to
+                            50 MB.
+                          example: "eyJfcmFpbHMiOnsiZGF0YSI6ImFhYWFiYmJiIiwicHVyIjoiYmxvYl9pZCJ9fQ==--9d2c4b"
+                        source_files:
+                          type: array
+                          minItems: 1
+                          maxItems: 10
+                          description: >
+                            PDFs to combine into one document, in order. Use it instead of `template_id` or `file`. Each
+                            file can be up to 50 MB.
+                          items:
+                            type: object
+                            required:
+                              - signed_id
+                            properties:
+                              signed_id:
+                                type: string
+                                description: "`signed_id` from [Upload an attachment](/api-reference/attachments/create)."
+                                example: "eyJfcmFpbHMiOnsiZGF0YSI6ImFhYWFiYmJiIiwicHVyIjoiYmxvYl9pZCJ9fQ==--9d2c4b"
+                              name:
+                                type: string
+                                description: Name of the file. Defaults to the uploaded file's name.
+                                example: "employment-agreement.pdf"
+                        name:
+                          type: string
+                          maxLength: 255
+                          description: >
+                            Name of the document. Defaults to the template's name. Required when creating from
+                            `file` or `source_files`.
+                          example: "Mutual NDA - Eve Smith"
+                        external_id:
+                          type: string
+                          maxLength: 255
+                          description: >
+                            Your own ID for the document, such as the ID of the contract in your system. Unique in the
+                            workspace. A repeat request with the same `external_id` returns the existing document. You can
+                            filter [List documents](/api-reference/documents/list) by it. Cannot be combined with
+                            `idempotency_key`. See [Idempotency](/getting-started/idempotency).
+                          example: "contract-1042"
+                        idempotency_key:
+                          type: string
+                          maxLength: 255
+                          description: >
+                            A unique key for this request, such as a UUID. A repeat request from the same sender with the
+                            same key returns the existing document. Cannot be combined with `external_id`. See
+                            [Idempotency](/getting-started/idempotency).
+                          example: "7f1c2b9e-4d3a-4e8f-a6b5-0c9d8e7f6a5b"
+                        recipients:
+                          type: array
+                          maxItems: 50
+                          description: >
+                            Send the document straight away to these recipients. Only with `template_id`. Name one
+                            recipient for each role of the template except the sender role.
+                          items:
+                            $ref: "../schemas/document.yaml#/components/schemas/recipient_input"
+                          example:
+                            - role_index: 1
+                              name: "Eve Smith"
+                              email: "eve@example.com"
+                            - role_index: 2
+                              name: "Oliver Smith"
+                              email: "oliver@example.com"
+                        prefill_overrides:
+                          allOf:
+                            - $ref: "../schemas/document.yaml#/components/schemas/prefill_overrides"
+                          description: >
+                            Values for the sender fields, keyed by field `uuid`. Saved on a draft, and used when the
+                            document is sent. A sender field you leave out keeps the template's `value`, and when the
+                            document is sent every sender field needs a value. Each value can be at most 255 characters
+                            on one line, or up to 8 lines for an `address` field.
+                    - $ref: "../schemas/document.yaml#/components/schemas/send_settings"
+            examples:
+              create_and_send:
+                summary: Create from a template and send
+                value:
+                  document:
+                    sender_email: "oliver@example.com"
+                    template_id: "8d4a1f2e-3b6c-4e7a-9f10-2c5d8e7b6a41"
+                    name: "Mutual NDA - Eve Smith"
+                    external_id: "contract-1042"
+                    recipients:
+                      - role_index: 1
+                        name: "Eve Smith"
+                        email: "eve@example.com"
+                      - role_index: 2
+                        name: "Oliver Smith"
+                        email: "oliver@example.com"
+                    prefill_overrides:
+                      "0e7f2c9a-1d4b-4a6e-8c3f-5b2a7d9e1f60": "Acme Inc."
+                    subject: "Please sign: Mutual NDA"
+                    message: "Please review and sign the NDA by Friday."
+                    routing: "sequential"
+                    expires_in_days: 14
+              draft_from_template:
+                summary: Create a draft from a template
+                value:
+                  document:
+                    sender_email: "oliver@example.com"
+                    template_id: "8d4a1f2e-3b6c-4e7a-9f10-2c5d8e7b6a41"
+                    idempotency_key: "7f1c2b9e-4d3a-4e8f-a6b5-0c9d8e7f6a5b"
+                    subject: "Please sign: Mutual NDA"
+                    routing: "sequential"
+                    never_expires: true
+                    prefill_overrides:
+                      "0e7f2c9a-1d4b-4a6e-8c3f-5b2a7d9e1f60": "Acme Inc."
+              draft_from_files:
+                summary: Create a draft from uploaded PDFs
+                value:
+                  document:
+                    sender_email: "oliver@example.com"
+                    name: "Employment agreement - Eve Smith"
+                    source_files:
+                      - signed_id: "eyJfcmFpbHMiOnsiZGF0YSI6ImFhYWFiYmJiIiwicHVyIjoiYmxvYl9pZCJ9fQ==--9d2c4b"
+                        name: "employment-agreement.pdf"
+                      - signed_id: "eyJfcmFpbHMiOnsiZGF0YSI6ImJiYmJjY2NjIiwicHVyIjoiYmxvYl9pZCJ9fQ==--1a7f3e"
+                        name: "annexure.pdf"
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - document[sender_email]
+                - document[name]
+                - document[file]
+              properties:
+                document[sender_email]:
+                  type: string
+                  format: email
+                  description: Email of the active team member the document is sent from.
+                  example: "oliver@example.com"
+                document[name]:
+                  type: string
+                  maxLength: 255
+                  description: Name of the document.
+                  example: "Employment agreement - Eve Smith"
+                document[file]:
+                  type: string
+                  format: binary
+                  description: The PDF to create the document from, up to 50 MB.
+                document[external_id]:
+                  type: string
+                  maxLength: 255
+                  description: Your own ID for the document. See [Idempotency](/getting-started/idempotency).
+                  example: "contract-1042"
+                document[idempotency_key]:
+                  type: string
+                  maxLength: 255
+                  description: A unique key for this request. See [Idempotency](/getting-started/idempotency).
+                  example: "7f1c2b9e-4d3a-4e8f-a6b5-0c9d8e7f6a5b"
+      responses:
+        "201":
+          description: Created - The document was created
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/document.yaml#/components/schemas/document"
+        "200":
+          description: OK - A document with this `external_id` or `idempotency_key` already exists and is returned
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/document.yaml#/components/schemas/document"
+        "401":
+          $ref: "../schemas/common.yaml#/unauthorized_response"
+        "404":
+          description: Not Found - The sender or the template does not exist
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/common.yaml#/components/schemas/error"
+              examples:
+                sender_not_found:
+                  summary: No active team member with sender_email
+                  value:
+                    error: "Sender does not exist in this organization."
+                template_not_found:
+                  summary: Template that doesn't exist or isn't ready
+                  value:
+                    error: "Template does not exist."
+        "409":
+          description: Conflict - A request with the same `external_id` is still creating the document. Retry the request.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/common.yaml#/components/schemas/error"
+              example:
+                error: "A document with this external_id is still being created. Retry the request."
+        "422":
+          description: Unprocessable Entity - The request is invalid
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/common.yaml#/components/schemas/error"
+              examples:
+                document_missing:
+                  summary: No document object
+                  value:
+                    error: "param is missing or the value is empty or invalid: document"
+                sender_email_missing:
+                  summary: sender_email is missing
+                  value:
+                    error: "sender_email is required"
+                no_source:
+                  summary: Neither a template nor a file
+                  value:
+                    error: "Provide either template_id or file/source_files."
+                both_retry_keys:
+                  summary: external_id and idempotency_key together
+                  value:
+                    error: "Send either external_id or idempotency_key, not both."
+                recipients_without_template:
+                  summary: recipients with a file instead of a template
+                  value:
+                    error: "recipients can only be sent with a template_id."
+                name_missing:
+                  summary: No name for a document created from files
+                  value:
+                    error: "Name can't be blank"
+                not_pdf:
+                  summary: A file that isn't a PDF
+                  value:
+                    error: "contract.docx is not a PDF. Only PDF files can be used."
+                too_many_files:
+                  summary: More than 10 files
+                  value:
+                    error: "At most 10 PDFs can be combined into one."
+                unreadable_file:
+                  summary: A PDF that can't be read
+                  value:
+                    error: "We couldn't read contract.pdf. Please check that the file is a valid, unprotected PDF and try again."
+                file_too_large:
+                  summary: A file over 50 MB
+                  value:
+                    error: "contract.pdf is larger than 50 MB. Please upload a smaller PDF."
+                invalid_never_expires:
+                  summary: never_expires that isn't true or false
+                  value:
+                    error: "never_expires must be true or false."
+                invalid_prefill_overrides:
+                  summary: prefill_overrides that isn't an object
+                  value:
+                    error: "prefill_overrides must be an object of field uuid to value."
+                invalid_recipients:
+                  summary: A recipient that isn't an object, or has no email
+                  value:
+                    error: "recipients must be a list of objects, each with a role_index and an email (name is optional)."
+                invalid_role:
+                  summary: role_index missing, unknown, the sender role, or used twice
+                  value:
+                    error: "Each recipient must name a different signer role on the document."
+                missing_role:
+                  summary: A role without a recipient
+                  value:
+                    error: "Every role on the document needs a recipient."
+                duplicate_email:
+                  summary: Two recipients with the same email
+                  value:
+                    error: "Each recipient needs a different email address. Added more than once: eve@example.com."
+                too_many_recipients:
+                  summary: More than 50 recipients
+                  value:
+                    error: "A document can have at most 50 recipients."
+                sender_values_missing:
+                  summary: A sender field without a value
+                  value:
+                    error: "Every sender field needs a value. Pass the missing ones in prefill_overrides."
+                missing_signature_field:
+                  summary: A signer without a required signature field
+                  value:
+                    error: "Add a required signature field for: eve@example.com."
+                invalid_routing:
+                  summary: Unknown routing
+                  value:
+                    error: "Routing must be either parallel or sequential."
+                still_preparing:
+                  summary: The document's pages are still being prepared
+                  value:
+                    error: "The document is still being prepared. Please wait a moment and try again."
+
+  /documents/{document_id}:
+    get:
+      summary: Get a document
+      tags:
+        - Documents
+      description: Get a document with its recipients, fields, activity log and download links.
+      parameters:
+        - $ref: "../schemas/common.yaml#/api_key_header"
+        - $ref: "#/components/parameters/document_id"
+      responses:
+        "200":
+          description: OK - Request succeeded
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/document.yaml#/components/schemas/document"
+        "401":
+          $ref: "../schemas/common.yaml#/unauthorized_response"
+        "404":
+          $ref: "#/components/responses/document_not_found"
+
+    patch:
+      summary: Update a document
+      tags:
+        - Documents
+      description: |
+        Update a document whose status is `draft` or `failed`. Fields go under `document`. Fields you leave out keep their current values.
+
+        `prefill_overrides` replaces the saved values for the sender fields. They are checked the same way as on [Send a document](/api-reference/documents/send).
+
+        `recipients` replaces all of the document's recipients. Each recipient fills one role, picked by `role_index`; roles can be left without a recipient until you send. Pass an empty list to remove every recipient.
+
+        To send the draft afterwards, use [Send a document](/api-reference/documents/send).
+      parameters:
+        - $ref: "../schemas/common.yaml#/api_key_header"
+        - $ref: "#/components/parameters/document_id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - document
+              properties:
+                document:
+                  allOf:
+                    - type: object
+                      properties:
+                        name:
+                          type: string
+                          maxLength: 255
+                          description: Name of the document.
+                          example: "Mutual NDA - Eve Smith"
+                        recipients:
+                          type: array
+                          maxItems: 50
+                          description: The document's recipients. Replaces the current ones.
+                          items:
+                            $ref: "../schemas/document.yaml#/components/schemas/recipient_input"
+                        prefill_overrides:
+                          allOf:
+                            - $ref: "../schemas/document.yaml#/components/schemas/prefill_overrides"
+                          description: >
+                            Values for the sender fields, keyed by field `uuid`. Replaces the saved values. Each value can
+                            be at most 255 characters on one line, or up to 8 lines for an `address` field.
+                    - $ref: "../schemas/document.yaml#/components/schemas/send_settings"
+            example:
+              document:
+                name: "Mutual NDA - Eve Smith"
+                prefill_overrides:
+                  "0e7f2c9a-1d4b-4a6e-8c3f-5b2a7d9e1f60": "Acme Inc."
+                subject: "Please sign: Mutual NDA"
+                routing: "sequential"
+                expires_in_days: 14
+                recipients:
+                  - role_index: 1
+                    name: "Eve Smith"
+                    email: "eve@example.com"
+      responses:
+        "200":
+          description: OK - The document was updated
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/document.yaml#/components/schemas/document"
+        "401":
+          $ref: "../schemas/common.yaml#/unauthorized_response"
+        "404":
+          $ref: "#/components/responses/document_not_found"
+        "422":
+          description: Unprocessable Entity - The document was already sent, or the request is invalid
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/common.yaml#/components/schemas/error"
+              examples:
+                already_sent:
+                  summary: The document was already sent
+                  value:
+                    error: "Cannot update a document once it has been sent."
+                invalid_role:
+                  summary: role_index missing, unknown, the sender role, or used twice
+                  value:
+                    error: "Each recipient must name a different signer role on the document."
+                duplicate_email:
+                  summary: Two recipients with the same email
+                  value:
+                    error: "Each recipient needs a different email address. Added more than once: eve@example.com."
+                invalid_routing:
+                  summary: Unknown routing
+                  value:
+                    error: "Routing must be either parallel or sequential."
+                subject_too_long:
+                  summary: Subject over 255 characters
+                  value:
+                    error: "Subject is too long (maximum is 255 characters)"
+                invalid_prefill_overrides:
+                  summary: prefill_overrides that isn't an object
+                  value:
+                    error: "prefill_overrides must be an object of field uuid to value."
+                invalid_never_expires:
+                  summary: never_expires that isn't true or false
+                  value:
+                    error: "never_expires must be true or false."
+
+    delete:
+      summary: Delete a document
+      tags:
+        - Documents
+      description: |
+        Delete a document along with its recipients. Documents whose status is `draft`, `declined`, `withdrawn`, `expired` or `failed` can be deleted. A document that is `awaiting_signature` or `completed` cannot be deleted and returns `422`; [withdraw](/api-reference/documents/withdraw) a document awaiting signature first.
+      parameters:
+        - $ref: "../schemas/common.yaml#/api_key_header"
+        - $ref: "#/components/parameters/document_id"
+      responses:
+        "200":
+          description: OK - The document was deleted
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/common.yaml#/components/schemas/notice"
+              example:
+                notice: "The document is successfully deleted."
+        "401":
+          $ref: "../schemas/common.yaml#/unauthorized_response"
+        "404":
+          $ref: "#/components/responses/document_not_found"
+        "422":
+          description: Unprocessable Entity - The document is awaiting signature or completed
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/common.yaml#/components/schemas/error"
+              example:
+                error: "Documents that are awaiting signature or completed can't be deleted."
+
+  /documents/{document_id}/send:
+    post:
+      summary: Send a document
+      tags:
+        - Documents
+      description: |
+        Send a draft for signing. Each recipient gets an email with a link to the document. With `routing` set to `sequential`, only the first recipient is emailed, and the next one when they're done.
+
+        Fields go under `document`, and every field is optional. Anything you leave out comes from what the draft has saved: its recipients, `prefill_overrides`, and email and signing settings. Pass `recipients` to choose who gets the document instead; every role except the sender role needs a recipient.
+
+        Pass `idempotency_key` to make the request safe to retry. See [Idempotency](/getting-started/idempotency).
+      parameters:
+        - $ref: "../schemas/common.yaml#/api_key_header"
+        - $ref: "#/components/parameters/document_id"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                document:
+                  allOf:
+                    - type: object
+                      properties:
+                        recipients:
+                          type: array
+                          maxItems: 50
+                          description: Who gets the document, one recipient for each role except the sender role. Defaults to the draft's recipients.
+                          items:
+                            $ref: "../schemas/document.yaml#/components/schemas/recipient_input"
+                        prefill_overrides:
+                          $ref: "../schemas/document.yaml#/components/schemas/prefill_overrides"
+                        performer_email:
+                          type: string
+                          format: email
+                          description: >
+                            Email of the team member the activity log credits with sending the document. Defaults to the
+                            document's sender. The team member must be able to manage this document.
+                          example: "oliver@example.com"
+                        idempotency_key:
+                          type: string
+                          description: >
+                            A unique key for this send, such as a UUID. Retrying with the same key within 24 hours returns
+                            the sent document instead of an error. See [Idempotency](/getting-started/idempotency).
+                          example: "1c9e7a4b-2f3d-4b6a-9e8c-7d5f3a1b2c4e"
+                    - $ref: "../schemas/document.yaml#/components/schemas/send_settings"
+            example:
+              document:
+                idempotency_key: "1c9e7a4b-2f3d-4b6a-9e8c-7d5f3a1b2c4e"
+                recipients:
+                  - role_index: 1
+                    name: "Eve Smith"
+                    email: "eve@example.com"
+                  - role_index: 2
+                    name: "Oliver Smith"
+                    email: "oliver@example.com"
+                prefill_overrides:
+                  "0e7f2c9a-1d4b-4a6e-8c3f-5b2a7d9e1f60": "Acme Inc."
+                subject: "Please sign: Mutual NDA"
+                message: "Please review and sign the NDA by Friday."
+      responses:
+        "200":
+          description: OK - The document was sent
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/document.yaml#/components/schemas/document"
+        "401":
+          $ref: "../schemas/common.yaml#/unauthorized_response"
+        "403":
+          description: Forbidden - The team member in `performer_email` can't manage this document
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/common.yaml#/components/schemas/error"
+              example:
+                error: "performer_email belongs to a user who can't manage this document."
+        "404":
+          description: Not Found - The document, or the team member in `performer_email`, does not exist
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/common.yaml#/components/schemas/error"
+              examples:
+                document_not_found:
+                  summary: Unknown document
+                  value:
+                    error: "Document does not exist."
+                performer_not_found:
+                  summary: Unknown performer_email
+                  value:
+                    error: "performer_email does not belong to a user in this organization."
+        "409":
+          description: Conflict - A request with the same `idempotency_key` is still sending the document. Retry in a moment.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/common.yaml#/components/schemas/error"
+              example:
+                error: "This document is still being sent with this idempotency_key. Retry in a moment."
+        "422":
+          description: Unprocessable Entity - The document was already sent, or the request is invalid
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/common.yaml#/components/schemas/error"
+              examples:
+                already_sent:
+                  summary: The document was already sent
+                  value:
+                    error: "Cannot send a document once it has been sent."
+                sender_inactive:
+                  summary: The sender was deactivated and no performer_email was given
+                  value:
+                    error: "The document's sender is no longer active. Pass performer_email."
+                recipients_needed:
+                  summary: The draft has recipients without a role
+                  value:
+                    error: "This draft has recipients without a role. Send recipients with the request to choose who gets it."
+                missing_role:
+                  summary: A role without a recipient
+                  value:
+                    error: "Every role on the document needs a recipient."
+                invalid_role:
+                  summary: role_index missing, unknown, the sender role, or used twice
+                  value:
+                    error: "Each recipient must name a different signer role on the document."
+                sender_values_missing:
+                  summary: A sender field without a value
+                  value:
+                    error: "Every sender field needs a value. Pass the missing ones in prefill_overrides."
+                missing_signature_field:
+                  summary: A signer without a required signature field
+                  value:
+                    error: "Add a required signature field for: eve@example.com."
+                nothing_to_sign:
+                  summary: No signer or reviewer
+                  value:
+                    error: "Add at least one signer or reviewer before sending."
+                invalid_never_expires:
+                  summary: never_expires that isn't true or false
+                  value:
+                    error: "never_expires must be true or false."
+                still_preparing:
+                  summary: The document's pages are still being prepared
+                  value:
+                    error: "The document is still being prepared. Please wait a moment and try again."
+
+  /documents/{document_id}/withdraw:
+    post:
+      summary: Withdraw a document
+      tags:
+        - Documents
+      description: |
+        Withdraw a document that is awaiting signature. Recipients who haven't acted can no longer sign, and the sender gets an email. The document's status becomes `withdrawn`.
+      parameters:
+        - $ref: "../schemas/common.yaml#/api_key_header"
+        - $ref: "#/components/parameters/document_id"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                document:
+                  type: object
+                  properties:
+                    reason:
+                      type: string
+                      maxLength: 500
+                      description: Why the document was withdrawn. Saved in the activity log.
+                      example: "The terms changed. A new version will follow."
+                    performer_email:
+                      type: string
+                      format: email
+                      description: >
+                        Email of the team member the activity log credits with withdrawing the document. Defaults to the
+                        document's sender. The team member must be able to manage this document.
+                      example: "oliver@example.com"
+      responses:
+        "200":
+          description: OK - The document was withdrawn
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/document.yaml#/components/schemas/document"
+        "401":
+          $ref: "../schemas/common.yaml#/unauthorized_response"
+        "403":
+          description: Forbidden - The team member in `performer_email` can't manage this document
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/common.yaml#/components/schemas/error"
+              example:
+                error: "performer_email belongs to a user who can't manage this document."
+        "404":
+          description: Not Found - The document, or the team member in `performer_email`, does not exist
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/common.yaml#/components/schemas/error"
+              examples:
+                document_not_found:
+                  summary: Unknown document
+                  value:
+                    error: "Document does not exist."
+                performer_not_found:
+                  summary: Unknown performer_email
+                  value:
+                    error: "performer_email does not belong to a user in this organization."
+        "422":
+          description: Unprocessable Entity - The document is not awaiting signature, or the request is invalid
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/common.yaml#/components/schemas/error"
+              examples:
+                not_awaiting_signature:
+                  summary: The document is not awaiting signature
+                  value:
+                    error: "Cannot withdraw a document unless it is awaiting signatures."
+                reason_too_long:
+                  summary: Reason over 500 characters
+                  value:
+                    error: "The reason can be at most 500 characters long."
+                sender_inactive:
+                  summary: The sender was deactivated and no performer_email was given
+                  value:
+                    error: "The document's sender is no longer active. Pass performer_email."
+
+  /documents/{document_id}/archive:
+    get:
+      summary: Download a completed document
+      tags:
+        - Documents
+      description: |
+        Get a download link for a completed document. The link points to the signed PDF, which includes the audit certificate. When signers uploaded files, it points to a zip of the signed PDF and the uploaded files instead.
+
+        The link works for 5 minutes. Call this endpoint again for a fresh one.
+
+        The download may take a moment to prepare. Until it is ready the response is `202`; try again after a minute.
+      parameters:
+        - $ref: "../schemas/common.yaml#/api_key_header"
+        - $ref: "#/components/parameters/document_id"
+      responses:
+        "200":
+          description: OK - The download is ready
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  download_url:
+                    type: string
+                    description: Link to download the signed PDF or the zip. It works for 5 minutes.
+                    example: "https://spinkart.neetosign.com/rails/active_storage/blobs/eyJfcmFpbHMi.../mutual-nda.pdf?disposition=attachment"
+        "202":
+          description: Accepted - The download is being prepared
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/common.yaml#/components/schemas/notice"
+              example:
+                notice: "The download is being prepared. Try again in a minute."
+        "401":
+          $ref: "../schemas/common.yaml#/unauthorized_response"
+        "404":
+          $ref: "#/components/responses/document_not_found"
+        "422":
+          description: Unprocessable Entity - The document is not completed, or the download could not be prepared
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/common.yaml#/components/schemas/error"
+              examples:
+                not_completed:
+                  summary: The document is not completed
+                  value:
+                    error: "The archive can only be downloaded once the document is completed."
+
+components:
+  parameters:
+    document_id:
+      in: path
+      name: document_id
+      description: ID of the document. You can get it from [List documents](/api-reference/documents/list) or the response of [Create a document](/api-reference/documents/create).
+      required: true
+      schema:
+        type: string
+        format: uuid
+        example: "3f2a9c1e-7b4d-4e8a-9c6f-1d2e3f4a5b6c"
+
+  responses:
+    document_not_found:
+      description: Not Found - The document does not exist
+      content:
+        application/json:
+          schema:
+            $ref: "../schemas/common.yaml#/components/schemas/error"
+          example:
+            error: "Document does not exist."

@@ -3,36 +3,39 @@ title: "Authentication"
 description: "Learn how to authenticate your requests to the NeetoSign API using API keys."
 ---
 
-### Generating an API Key
+## Generating an API key
 
 To use the NeetoSign APIs, you must first generate an API key:
 
 1. Go to the **Admin panel** and click **API keys**.
 2. Click **Add API key**. The **Add new API key** pane opens.
 3. Enter a **Name** for the key.
-4. Pick an **Expiry date**, or check **Never expires**.
-5. Click **Save changes**.
-6. Copy the key from the **API keys** list using the copy icon. The key stays in the list, so you can copy it again later.
+4. Optionally, add **Notes** about what the key is for.
+5. Under **Token expiration**, choose when the key expires: **7 days**, **30 days**, **90 days**, **1 year** or **No expiration**. The default is **30 days**. To pick a date yourself, choose **Custom** and select an **Expiry date**.
+6. Click **Save changes**.
+7. Copy the key from the **API keys** list using the copy icon. The key stays in the list, so you can copy it again later.
 
 [Learn more about API keys here.](https://help.neetosign.com/articles/api-keys)
 
-### Making authenticated API requests
+## Making authenticated API requests
 
-To authenticate your API requests, include a valid API key in the X-Api-Key header.
+To authenticate your API requests, include a valid API key in the `X-Api-Key` header.
 
 ```bash
-curl https://{your-subdomain}.neetosign.com/api/external/v2/example-endpoint \
+curl https://{your-subdomain}.neetosign.com/api/external/v1/documents \
   --header 'X-Api-Key: your-api-key' \
   --header 'Content-Type: application/json'
 ```
 
-### Header Format
+## Header format
 
 Include your API key in the `X-Api-Key` header of every request:
 
 ```http
-X-Api-Key: your_api_key_here
+X-Api-Key: your-api-key
 ```
+
+An API key gives access to the whole workspace. Requests made with it can act on any document, template and webhook in the workspace.
 
 <Tip>
   Generate separate API keys for different workspaces. An API key generated in
@@ -44,7 +47,7 @@ X-Api-Key: your_api_key_here
   follow security best practices.
 </Warning>
 
-## Error Responses
+## Error responses
 
 ### 401 Unauthorized
 
@@ -56,12 +59,16 @@ If your API key is missing, invalid, or expired, you'll receive a 401 error:
 }
 ```
 
-### Common Authentication Issues
+### Common authentication issues
 
 <AccordionGroup>
   <Accordion title='Invalid API key'>
     **Problem**: API key is missing or invalid. <br />
-    **Solution**: Verify your API key is correct and hasn't been revoked/expired.
+    **Solution**: Verify your API key is correct and hasn't been deleted or expired.
+  </Accordion>
+  <Accordion title='API key from another Neeto product'>
+    **Problem**: The API key was created in another Neeto product. <br />
+    **Solution**: Generate an API key in NeetoSign's **Admin panel**.
   </Accordion>
   <Accordion title='Incorrect workspace subdomain'>
     **Problem**: Subdomain is left as the default value (**spinkart**) or

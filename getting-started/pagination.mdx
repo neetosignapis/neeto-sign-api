@@ -3,32 +3,34 @@ title: "Pagination"
 description: "Learn how to handle paginated responses in the NeetoSign API."
 ---
 
-## Pagination Parameters
+Endpoints that list records, such as [List documents](/api-reference/documents/list), return one page of results at a time.
+
+## Pagination parameters
 
 You can control pagination using the following query parameters:
 
-<ParamField query='page_number' type='integer'>
-  The page of results you want to retrieve (starting from 1).
+<ParamField query='page_number' type='integer' default='1'>
+  The page of results you want to retrieve, starting from 1.
 </ParamField>
 
-<ParamField query='page_size' type='integer'>
-  The number of items to return per page.
+<ParamField query='page_size' type='integer' default='30'>
+  The number of items to return per page. The maximum is 100. A larger value returns 100 items.
 </ParamField>
 
-## Example Usage
+## Example usage
 
-Here's how to retrieve paginated results using cURL:
+Here's how to retrieve paginated results:
 
 <CodeGroup>
 ```bash cURL
 curl --request GET \
-  --url "https://{your-subdomain}.neetosign.com/api/external/v2/team-members?page_number=2&page_size=25" \
+  --url "https://{your-subdomain}.neetosign.com/api/external/v1/documents?page_number=2&page_size=25" \
   --header 'X-Api-Key: your-api-key'
 ```
 
 ```javascript JavaScript
 const response = await fetch(
-  "https://{your-subdomain}.neetosign.com/api/external/v2/team-members?page_number=2&page_size=25",
+  "https://{your-subdomain}.neetosign.com/api/external/v1/documents?page_number=2&page_size=25",
   {
     method: "GET",
     headers: {
@@ -45,7 +47,7 @@ console.log(data);
 ```python Python
 import requests
 
-url = "https://{your-subdomain}.neetosign.com/api/external/v2/team-members"
+url = "https://{your-subdomain}.neetosign.com/api/external/v1/documents"
 params = {
     "page_number": 2,
     "page_size": 25
@@ -62,21 +64,21 @@ print(data)
 
 </CodeGroup>
 
-This retrieves the second page of team members, with 25 results per page.
+This retrieves the second page of documents, with 25 results per page.
 
-## Response Structure
+## Response structure
 
-Paginated responses include metadata about the pagination in JSON format:
+Paginated responses include a `pagination` object:
 
 ```json Response Example
 {
-  "team_members": [
-    // ... array of team member objects
+  "documents": [
+    // ... array of document objects
   ],
   "pagination": {
     "total_records": 150,
-    "current_page_number": 2,
     "total_pages": 6,
+    "current_page_number": 2,
     "page_size": 25
   }
 }
@@ -86,19 +88,19 @@ Paginated responses include metadata about the pagination in JSON format:
   The total number of items across all pages.
 </ResponseField>
 
-<ResponseField name='pagination.current_page_number' type='integer'>
-  The current page number (if pagination was used).
+<ResponseField name='pagination.total_pages' type='integer'>
+  The total number of pages available.
 </ResponseField>
 
-<ResponseField name='pagination.total_pages' type='integer'>
-  The total number of pages available (if pagination was used).
+<ResponseField name='pagination.current_page_number' type='integer'>
+  The page number of this response.
 </ResponseField>
 
 <ResponseField name='pagination.page_size' type='integer'>
   The number of items per page.
 </ResponseField>
 
-## Default Behavior
+## Default behavior
 
 <Note>
   If pagination parameters are not provided, default values will be applied:
@@ -106,9 +108,8 @@ Paginated responses include metadata about the pagination in JSON format:
   - **page_size**: 30 (30 items per page)
 </Note>
 
-## Best Practices
+## Best practices
 
-1. **Start with reasonable page sizes**: Use page sizes between 10-100 items for optimal performance.
-2. **Handle empty results**: Always check if the returned array is empty to detect the end of data.
-3. **Use total_records**: Use the `pagination.total_records` field to calculate the total number of pages needed.
-4. **Implement error handling**: Handle cases where the requested page doesn't exist.
+1. **Stop at `total_pages`**: Keep requesting the next `page_number` until it reaches `pagination.total_pages`. A page past the last one returns an empty list.
+2. **Use the largest page size you need**: Fewer, larger pages mean fewer requests. The maximum is 100.
+3. **Sync only what changed**: On [List documents](/api-reference/documents/list), pass `updated_since` to fetch only documents changed since your last sync.

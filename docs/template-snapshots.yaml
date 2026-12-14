@@ -1,0 +1,99 @@
+openapi: 3.0.3
+info:
+  title: NeetoSign Template Snapshots APIs
+  version: 1.0.0
+
+servers:
+  $ref: "../schemas/common.yaml#/servers_v1"
+
+tags:
+  - name: Template snapshots
+    description: APIs to create and delete frozen copies of templates.
+
+paths:
+  /template_snapshots:
+    post:
+      summary: Create a template snapshot
+      tags:
+        - Template snapshots
+      description: |
+        Create a snapshot of a template. A snapshot is a frozen copy of the template, with the same name, roles, fields and file, that you use to create documents. Later changes to the template, or deleting it, don't affect the snapshot.
+
+        Pass the snapshot's `id` as `template_id` on [Create a document](/api-reference/documents/create). Snapshots are not listed with templates, so keep the `id` from this response. Delete the snapshot with [Delete a template snapshot](/api-reference/template-snapshots/delete) when you no longer need it.
+      parameters:
+        - $ref: "../schemas/common.yaml#/api_key_header"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - template_id
+              properties:
+                template_id:
+                  type: string
+                  format: uuid
+                  description: ID of the template to copy. The template's status must be `ready`. You can get it from [List templates](/api-reference/templates/list).
+                  example: "8d4a1f2e-3b6c-4e7a-9f10-2c5d8e7b6a41"
+      responses:
+        "201":
+          description: Created - The snapshot was created
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/template.yaml#/components/schemas/template_detail"
+        "401":
+          $ref: "../schemas/common.yaml#/unauthorized_response"
+        "404":
+          description: Not Found - The template does not exist or is not ready
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/common.yaml#/components/schemas/error"
+              example:
+                error: "Template does not exist."
+        "422":
+          description: Unprocessable Entity - `template_id` is missing
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/common.yaml#/components/schemas/error"
+              example:
+                error: "param is missing or the value is empty or invalid: template_id"
+
+  /template_snapshots/{template_snapshot_id}:
+    delete:
+      summary: Delete a template snapshot
+      tags:
+        - Template snapshots
+      description: Delete a template snapshot. Documents already created from it are not affected.
+      parameters:
+        - $ref: "../schemas/common.yaml#/api_key_header"
+        - in: path
+          name: template_snapshot_id
+          description: ID of the snapshot, from the response of [Create a template snapshot](/api-reference/template-snapshots/create).
+          required: true
+          schema:
+            type: string
+            format: uuid
+            example: "c4d5e6f7-a8b9-4c0d-9e1f-2a3b4c5d6e7f"
+      responses:
+        "200":
+          description: OK - The snapshot was deleted
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/common.yaml#/components/schemas/notice"
+              example:
+                notice: "The template snapshot is successfully deleted."
+        "401":
+          $ref: "../schemas/common.yaml#/unauthorized_response"
+        "404":
+          description: Not Found - The snapshot does not exist
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/common.yaml#/components/schemas/error"
+              example:
+                error: "Template does not exist."

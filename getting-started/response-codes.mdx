@@ -1,28 +1,27 @@
 ---
 title: "HTTP response codes"
-description: "Learn about the HTTP status codes returned by the API."
+description: "Learn about the HTTP status codes returned by the NeetoSign API."
 ---
 
 ## Success codes
 
 <ResponseField name='200 OK'>
-  The request was successful and the server returned the requested data.
+  The request was successful and the server returned the requested data. Also returned when [Create a document](/api-reference/documents/create) finds an existing document with the same `external_id` or `idempotency_key`.
 </ResponseField>
 
 <ResponseField name='201 Created'>
   The request was successful and a new resource was created. Returned for POST requests that create new resources.
 </ResponseField>
 
+<ResponseField name='202 Accepted'>
+  The request was accepted but the result isn't ready yet. Returned by [Download a completed document](/api-reference/documents/download) while the download is being prepared. Try again after a minute.
+</ResponseField>
+
 <ResponseField name='204 No Content'>
-  The request was successful but there is no content to return. Typically returned for DELETE operations.
+  The request was successful but there is no content to return. Returned by [Remove team member](/api-reference/team-members/remove).
 </ResponseField>
 
 ## Error codes
-
-<ResponseField name='400 Bad Request'>
-  There was an issue with the request. This usually indicates malformed JSON,
-  missing required parameters, or invalid parameter values.
-</ResponseField>
 
 <ResponseField name='401 Unauthorized'>
   The request needs to be authenticated. This typically means:
@@ -32,26 +31,31 @@ description: "Learn about the HTTP status codes returned by the API."
 </ResponseField>
 
 <ResponseField name='403 Forbidden'>
-  An operation was not allowed. This could mean:
-  - Insufficient permissions for the requested action.
-  - Attempting to access a resource you don't own.
-  - API key doesn't have the required scope.
+  The action is not allowed. For example, the team member in `performer_email` can't manage the document, or the recipient can't be sent an invitation again.
 </ResponseField>
 
 <ResponseField name='404 Not Found'>
   The requested URL or resource was not found. This could indicate:
   - Incorrect endpoint URL.
-  - Resource ID doesn't exist.
+  - Resource ID doesn't exist in this workspace.
   - Workspace subdomain is incorrect.
+  - A team member email in the request, such as `sender_email`, doesn't belong to an active team member.
 </ResponseField>
 
-<ResponseField name='422 Unprocessable entity'>
-  The given request could not be processed by the server due to malformed
-  request. Check the request body once again.
+<ResponseField name='406 Not Acceptable'>
+  The `Accept` header asks for a format other than JSON. Send `Accept: application/json`, or leave the header out.
+</ResponseField>
+
+<ResponseField name='409 Conflict'>
+  An earlier request with the same `external_id` or `idempotency_key` is still being processed. Retry after a moment. See [Idempotency](/getting-started/idempotency).
+</ResponseField>
+
+<ResponseField name='422 Unprocessable Entity'>
+  The request could not be processed. A required parameter is missing, a value is invalid, or the resource is not in a state that allows the action, such as sending a document that was already sent. The `error` message says what to fix.
 </ResponseField>
 
 <ResponseField name='429 Too Many Requests'>
-  Rate limit exceeded. Try again after some time.
+  Rate limit exceeded. Wait for the number of seconds in the `retry-after` header, then try again.
 </ResponseField>
 
 ## Server error codes
@@ -61,17 +65,13 @@ description: "Learn about the HTTP status codes returned by the API."
   support.
 </ResponseField>
 
-<ResponseField name='501 Not Implemented'>
-  The server does not support the functionality required to fulfill the request.
-</ResponseField>
-
 ## Error response format
 
 When an error occurs, the API returns a JSON response with error details:
 
-```json 401 Unauthorized
+```json 422 Unprocessable Entity
 {
-  "error": "Could not authenticate, invalid API Key"
+  "error": "Cannot send a document once it has been sent."
 }
 ```
 
@@ -80,8 +80,7 @@ When an error occurs, the API returns a JSON response with error details:
 </ResponseField>
 
 <Tip>
-  When debugging API issues, the HTTP status
-  code often provides
-  the first clue about what went wrong. Start by checking the status code before
-  diving into the response body.
+  When debugging API issues, the HTTP status code often provides the first clue
+  about what went wrong. Start by checking the status code before diving into
+  the response body.
 </Tip>

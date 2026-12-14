@@ -1,0 +1,147 @@
+---
+title: "Webhook events"
+description: "The events a webhook can subscribe to, and how to verify a delivery."
+---
+
+When something happens in your workspace, NeetoSign sends a `POST` request with a JSON body to every active webhook subscribed to that event. Subscribe with [Create a webhook](/api-reference/webhooks/create).
+
+## Events
+
+| Event | Sent when |
+| ----- | --------- |
+| `document.uploaded` | A document is created from uploaded PDFs. |
+| `document.created_from_template` | A document is created from a template. |
+| `document.sent` | A document is sent for signing. |
+| `document.opened` | A recipient opens a document. |
+| `document.signed` | A signer signs a document. A document with three signers sends three of these. |
+| `document.completed` | Every signer has signed and every reviewer has approved. |
+| `document.rejected` | A recipient declines a document. |
+| `document.cancelled` | A document is withdrawn. |
+| `reviewer.approved` | A reviewer approves a document. |
+| `receiver.notified` | A receiver is sent their copy of a document. |
+| `recipient.expired` | A document expires. Sent once for each recipient who hadn't acted. |
+| `reminder.sent` | An automatic reminder is emailed to a recipient. |
+| `template.created` | A template is created. |
+| `template.updated` | A template is updated. |
+| `template.deleted` | A template is deleted. |
+| `template.used` | A document is created from a template. |
+
+See [Webhook events](https://help.neetosign.com/articles/webhook-events) in the help center for more about each event.
+
+## Payload
+
+Every payload has `source`, `event` and `occurred_at`, and the object the event is about:
+
+- Document events carry a `document` object. Events about one recipient, such as `document.signed` or `reviewer.approved`, also carry a `recipient` object.
+- Template events carry a `template` object.
+
+The `document` object has the same shape as the documents in [List documents](/api-reference/documents/list), without `updated_at`. On `document.signed` and `document.completed` it also has `uploaded_files`, the files signers attached in file upload fields, without download links. Fetch the document with [Get a document](/api-reference/documents/get) for its fields, activity and download links.
+
+```json document.signed
+{
+  "source": "neetoSign",
+  "event": "document.signed",
+  "occurred_at": "2026-12-01T10:04:12Z",
+  "document": {
+    "id": "3f2a9c1e-7b4d-4e8a-9c6f-1d2e3f4a5b6c",
+    "external_id": "contract-1042",
+    "name": "Mutual NDA - Eve Smith",
+    "status": "awaiting_signature",
+    "created_at": "2026-12-01T08:30:00Z",
+    "sent_at": "2026-12-01T08:30:02Z",
+    "completed_at": null,
+    "expires_at": "2026-12-15T08:30:02Z",
+    "template_id": null,
+    "sender": {
+      "id": "aaaabbbb-cccc-dddd-eeee-ffff00001111",
+      "name": "Oliver Smith",
+      "email": "oliver@example.com"
+    },
+    "recipients": [
+      {
+        "id": "4e5f6a7b-8c9d-4e0f-a1b2-c3d4e5f6a7b8",
+        "name": "Eve Smith",
+        "email": "eve@example.com",
+        "function": "signer",
+        "status": "signed",
+        "role_label": "Client",
+        "signing_order": 1,
+        "opened_at": "2026-12-01T09:12:44Z",
+        "signed_at": "2026-12-01T10:04:12Z",
+        "approved_at": null,
+        "declined_at": null,
+        "declined_reason": null,
+        "verification_method": null
+      }
+    ],
+    "uploaded_files": []
+  },
+  "recipient": {
+    "id": "4e5f6a7b-8c9d-4e0f-a1b2-c3d4e5f6a7b8",
+    "name": "Eve Smith",
+    "email": "eve@example.com",
+    "function": "signer",
+    "status": "signed",
+    "role_label": "Client",
+    "signing_order": 1,
+    "opened_at": "2026-12-01T09:12:44Z",
+    "signed_at": "2026-12-01T10:04:12Z",
+    "approved_at": null,
+    "declined_at": null,
+    "declined_reason": null,
+    "verification_method": null
+  }
+}
+```
+
+See [Webhook payloads](https://help.neetosign.com/articles/webhook-payloads) in the help center for the payload of every event.
+
+## Verifying a delivery
+
+If the webhook has a secret, every delivery carries this header:
+
+```http
+X-Neeto-Webhook-Signature: sha256=<hex digest>
+```
+
+The digest is an HMAC-SHA256 of the raw request body, keyed with the webhook's secret, written as lowercase hex. To verify a delivery:
+
+1. Read the raw body before parsing the JSON. Parsing and serializing it again can change the bytes.
+2. Compute `"sha256=" + hex(HMAC-SHA256(secret, raw_body))`.
+3. Compare it with the header in constant time, and reject the delivery when they differ.
+
+<CodeGroup>
+```ruby Ruby
+expected = "sha256=#{OpenSSL::HMAC.hexdigest("SHA256", secret, request.raw_post)}"
+signature = request.headers["X-Neeto-Webhook-Signature"].to_s
+return head :unauthorized unless ActiveSupport::SecurityUtils.secure_compare(expected, signature)
+```
+
+```javascript Node.js
+const crypto = require("crypto");
+
+const expected =
+  "sha256=" + crypto.createHmac("sha256", secret).update(rawBody).digest("hex");
+const signature = req.get("X-Neeto-Webhook-Signature") || "";
+const expectedBytes = Buffer.from(expected);
+const signatureBytes = Buffer.from(signature);
+const valid =
+  expectedBytes.length === signatureBytes.length &&
+  crypto.timingSafeEqual(expectedBytes, signatureBytes);
+if (!valid) return res.sendStatus(401);
+```
+
+```python Python
+import hashlib
+import hmac
+
+expected = "sha256=" + hmac.new(secret.encode(), raw_body, hashlib.sha256).hexdigest()
+signature = request.headers.get("X-Neeto-Webhook-Signature", "")
+if not hmac.compare_digest(expected.encode(), signature.encode()):
+    return "", 401
+```
+</CodeGroup>
+
+## Responding to a delivery
+
+Respond with any `2xx` status to acknowledge a delivery. A delivery that gets any other response, or no response, is retried several times over the next few hours.

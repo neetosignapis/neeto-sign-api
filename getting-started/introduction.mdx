@@ -5,14 +5,30 @@ description: "Welcome to the NeetoSign API documentation."
 
 The NeetoSign API is organized around REST principles and uses standard HTTP response codes. All API endpoints return JSON responses and require authentication.
 
+With the API you can create documents from templates or PDF files, send them for signing, track their progress, download the signed copies, and get notified through webhooks when something changes.
+
 Before you start with NeetoSign APIs you will need the following:
 
 1. [Workspace subdomain](/getting-started/workspace-subdomain).
 2. [API key](/getting-started/authentication).
 
-## Rate Limiting
+## Base URL
 
-API requests are subject to rate limiting to ensure fair use. If you exceed the rate limit, you'll receive a 429 response. If you encounter this error try again after some time.
+Most endpoints are under:
+
+```
+https://{your-subdomain}.neetosign.com/api/external/v1
+```
+
+[Team members](/api-reference/team-members/list) and [Upload an attachment](/api-reference/attachments/create) are under `/api/external/v2`. Each endpoint's page shows its full URL.
+
+## Request format
+
+Send request bodies as JSON with `Content-Type: application/json`. The one exception is uploading a file, which is sent as `multipart/form-data`.
+
+## Rate limiting
+
+Requests are rate limited per IP address to ensure fair use. If you exceed the limit, you'll receive a `429 Too Many Requests` response. The `retry-after` header says how many seconds to wait before trying again.
 
 ## Need help?
 

@@ -220,17 +220,22 @@ components:
     page_number_param:
       in: query
       name: page_number
-      description: Retrieve paginated results by specifying the desired page number. If this parameter is absent, all results will be returned.
+      description: Page of results to retrieve, starting from 1. Defaults to 1 when omitted.
       required: false
       schema:
         type: integer
+        minimum: 1
+        default: 1
     page_size_param:
       in: query
       name: page_size
-      description: Set the number of results returned in the response. Defaulting to 30 when omitted.
+      description: Number of results per page. Defaults to 30 when omitted. The maximum is 100.
       required: false
       schema:
         type: integer
+        minimum: 1
+        maximum: 100
+        default: 30
   schemas:
     team_member:
       type: object
@@ -267,15 +272,19 @@ components:
         total_records:
           type: integer
           description: Total number of records.
+          example: 42
         total_pages:
           type: integer
           description: Total number of pages available.
+          example: 2
         current_page_number:
           type: integer
           description: Current page number.
+          example: 1
         page_size:
           type: integer
           description: Number of records per page.
+          example: 30
     team_member_list_response:
       allOf:
         - type: object

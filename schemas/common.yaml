@@ -1,7 +1,16 @@
-# Server configuration used across all endpoints
+# Server configuration used by the v2 endpoints (team members, attachments)
 servers:
   - description: NeetoSign APIs
     url: https://{your-subdomain}.neetosign.com/api/external/v2
+    variables:
+      your-subdomain:
+        default: spinkart
+        description: Replace **spinkart** with your [workspace's subdomain](/getting-started/workspace-subdomain).
+
+# Server configuration used by the v1 endpoints (documents, recipients, templates, template snapshots, webhooks)
+servers_v1:
+  - description: NeetoSign APIs
+    url: https://{your-subdomain}.neetosign.com/api/external/v1
     variables:
       your-subdomain:
         default: spinkart
@@ -31,30 +40,35 @@ accept_header:
 page_number_param:
   in: query
   name: page_number
-  description: Retrieve paginated results by specifying the desired page number. If this parameter is absent, all results will be returned.
+  description: Page of results to retrieve, starting from 1. Defaults to 1 when omitted.
   required: false
   schema:
     type: integer
+    minimum: 1
+    default: 1
 
 page_size_param:
   in: query
   name: page_size
-  description: Set the number of results returned in the response. Defaulting to 30 when omitted.
+  description: Number of results per page. Defaults to 30 when omitted. The maximum is 100.
   required: false
   schema:
     type: integer
+    minimum: 1
+    maximum: 100
+    default: 30
 
 # Common pagination parameters
 pagination_parameters:
   - in: query
     name: page_number
-    description: Retrieve paginated results by specifying the desired page number. If this parameter is absent, all results will be returned.
+    description: Page of results to retrieve, starting from 1. Defaults to 1 when omitted.
     required: false
     schema:
       type: integer
   - in: query
     name: page_size
-    description: Set the number of results returned in the response. Defaulting to 30 when omitted.
+    description: Number of results per page. Defaults to 30 when omitted. The maximum is 100.
     required: false
     schema:
       type: integer
@@ -64,8 +78,42 @@ date_time_field:
   type: string
   format: date-time
 
+# 401 returned when the API key is missing, invalid or expired
+unauthorized_response:
+  description: Unauthorized - The API key is missing, invalid or expired
+  content:
+    application/json:
+      schema:
+        $ref: "#/components/schemas/error"
+      example:
+        error: "Could not authenticate, invalid API Key"
+
 components:
   schemas:
+    # Error body returned by every failed request
+    error:
+      type: object
+      properties:
+        error:
+          type: string
+          description: A human-readable error message.
+
+    # Body returned by delete endpoints
+    notice:
+      type: object
+      properties:
+        notice:
+          type: string
+          description: A human-readable confirmation message.
+
+    # Body returned by action endpoints that have nothing else to return
+    thumbs_up:
+      type: object
+      properties:
+        notice_code:
+          type: string
+          example: "thumbs_up"
+
     # Common response wrapper structure
     paginated_response:
       type: object
@@ -80,12 +128,16 @@ components:
         total_records:
           type: integer
           description: Total number of records.
+          example: 42
         total_pages:
           type: integer
           description: Total number of pages available.
+          example: 2
         current_page_number:
           type: integer
           description: Current page number.
+          example: 1
         page_size:
           type: integer
           description: Number of records per page.
+          example: 30
